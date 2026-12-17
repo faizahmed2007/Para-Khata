@@ -1,0 +1,321 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Message — Para Khata</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="05f39e84c9265118===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'paid': '#156E3F',
+        'on-paid': '#FFFFFF',
+        'paid-container': '#E3F5EB',
+        'on-paid-container': '#0D4D2B',
+        'due': '#9A5200',
+        'on-due': '#FFFFFF',
+        'due-container': '#FEF0D6',
+        'on-due-container': '#6B3800',
+        'light-primary': '#8F141D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBE9EA',
+        'light-on-primary-container': '#68000E',
+        'light-secondary': '#76312F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F5E2DF',
+        'light-on-secondary-container': '#591B1B',
+        'light-tertiary': '#1D5E75',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E1F2F8',
+        'light-on-tertiary-container': '#0C3D4F',
+        'light-error': '#B31B1B',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FDE8E8',
+        'light-on-error-container': '#7A0D0D',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231917',
+        'light-surface': '#FAF7F2',
+        'light-surface-dim': '#EAE3D7',
+        'light-surface-bright': '#FFFDF9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4EFE6',
+        'light-surface-container': '#EDE5DA',
+        'light-surface-container-high': '#E5DCD0',
+        'light-surface-container-highest': '#DDD2C4',
+        'light-on-surface': '#231917',
+        'light-surface-variant': '#EDE5DA',
+        'light-on-surface-variant': '#5A4945',
+        'light-outline': '#7D6B66',
+        'light-outline-variant': '#D5C9BA',
+        'light-inverse-surface': '#322624',
+        'light-inverse-on-surface': '#FAF7F2',
+        'light-inverse-primary': '#FFB3AF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#FFB3AF',
+        'dark-on-primary': '#68000E',
+        'dark-primary-container': '#8F141D',
+        'dark-on-primary-container': '#FFDAD7',
+        'dark-secondary': '#E6BDB9',
+        'dark-on-secondary': '#442220',
+        'dark-secondary-container': '#5D3735',
+        'dark-on-secondary-container': '#FFDAD7',
+        'dark-tertiary': '#8FCFEC',
+        'dark-on-tertiary': '#003545',
+        'dark-tertiary-container': '#004D63',
+        'dark-on-tertiary-container': '#BCE9FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1C1412',
+        'dark-on-background': '#F4EAE4',
+        'dark-surface': '#1C1412',
+        'dark-surface-dim': '#150F0D',
+        'dark-surface-bright': '#3B2F2C',
+        'dark-surface-container-lowest': '#140E0C',
+        'dark-surface-container-low': '#241B19',
+        'dark-surface-container': '#2B211E',
+        'dark-surface-container-high': '#352A27',
+        'dark-surface-container-highest': '#403430',
+        'dark-on-surface': '#F4EAE4',
+        'dark-surface-variant': '#493B37',
+        'dark-on-surface-variant': '#D5C4BE',
+        'dark-outline': '#9E8B85',
+        'dark-outline-variant': '#493B37',
+        'dark-inverse-surface': '#F4EAE4',
+        'dark-inverse-on-surface': '#231917',
+        'dark-inverse-primary': '#8F141D',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Poppins"', 'sans-serif'],
+        'headline': ['"Poppins"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&amp;family=Commissioner:wght@400;600&amp;family=Spline+Sans+Mono:wght@500&amp;family=Noto+Sans+Bengali:wght@400;600&amp;family=Noto+Sans+Devanagari:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-md mx-auto flex flex-col bg-light-surface pb-24">
+
+    <!-- Top Khata Header (Shared Shell) -->
+    <header class="bg-light-primary text-light-on-primary px-page-margin py-gutter-lg flex items-center justify-between border-b border-light-on-primary-container">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">menu_book</span>
+        <div>
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-light-on-primary">New Message</h1>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary-container">Paste or speak order</p>
+        </div>
+      </div>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-on-primary-container text-light-primary-container">Ballygunge</span>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- State Switcher for Empty / Loading / Error inspection -->
+      <div role="tablist" aria-label="Screen states" class="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded bg-light-surface-container border border-light-outline-variant">
+        <button type="button" role="tab" aria-selected="true" onclick="setMsgState(&#39;filled&#39;, this)" class="state-tab min-h-10 rounded bg-light-surface-container-lowest text-light-primary font-label text-label-sm">Ready</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setMsgState(&#39;empty&#39;, this)" class="state-tab min-h-10 rounded text-light-on-surface-variant font-label text-label-sm">Empty</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setMsgState(&#39;loading&#39;, this)" class="state-tab min-h-10 rounded text-light-on-surface-variant font-label text-label-sm">Loading</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setMsgState(&#39;error&#39;, this)" class="state-tab min-h-10 rounded text-light-on-surface-variant font-label text-label-sm">Error</button>
+      </div>
+
+      <!-- Error Banner (shown in error state) -->
+      <div id="msg-error-banner" hidden role="region" aria-label="Error reading message" data-component-id="banner-with-action" data-component-type="banner" data-component-variant="error" class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md rounded bg-light-error-container border border-light-error text-light-on-error-container">
+        <div class="flex items-center gap-gutter-md">
+          <span class="material-symbols-outlined text-title-lg text-light-error shrink-0" aria-hidden="true">error</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-error-container">Could not read message</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-error-container">Audio was unclear or text had no items. Try again or edit below.</p>
+          </div>
+        </div>
+        <button type="button" onclick="setMsgState(&#39;filled&#39;, document.querySelector(&#39;.state-tab&#39;))" class="shrink-0 min-h-10 px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest text-light-error border border-light-error font-label text-label-md">
+          <span data-design-text-token="label-md">Retry</span>
+        </button>
+      </div>
+
+      <!-- Customer Picker -->
+      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Customer</span>
+        <select id="customer-select" class="min-h-12 w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-body-lg focus:border-light-primary focus:ring-2 focus:ring-light-primary">
+          <option value="rina">Rina Mukherjee (₹450 due)</option>
+          <option value="anirban">Anirban Chatterjee (₹1,250 due)</option>
+          <option value="subhashis">Subhashis Sen (₹840 due)</option>
+          <option value="debashis">Debashis Bose (₹320 due)</option>
+          <option value="mousumi">Mousumi Das (₹0 due)</option>
+          <option value="new">+ Add new customer</option>
+        </select>
+      </label>
+
+      <!-- Large WhatsApp Message Box -->
+      <div id="msg-input-section" class="flex flex-col gap-gutter-xs">
+        <div class="flex items-center justify-between">
+          <label for="whatsapp-box" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">WhatsApp message</label>
+          <button type="button" onclick="pasteSample()" data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary hover:underline">Paste sample</button>
+        </div>
+        <textarea id="whatsapp-box" rows="5" placeholder="Paste WhatsApp order here (English, বাংলা, or हिन्दी)..." class="w-full p-gutter-md rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-body-lg placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary">Dada 2kg gobindobhog chal, 1 ltr dhara sarso tel r 500g masoor dal pathiye deben bikele</textarea>
+      </div>
+
+      <!-- Empty State Callout (shown in empty state) -->
+      <section id="msg-empty-state" hidden class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+        <span class="material-symbols-outlined text-headline-lg text-light-outline" aria-hidden="true">content_paste</span>
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">No message pasted yet</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Copy a WhatsApp order from your customer, tap the mic to speak, or upload a voice note.</p>
+        </div>
+      </section>
+
+      <!-- Loading State Card (shown in loading state) -->
+      <section id="msg-loading-state" hidden aria-live="polite" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+        <span class="material-symbols-outlined text-headline-lg text-light-primary animate-spin" aria-hidden="true">progress_activity</span>
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Reading WhatsApp order...</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Matching items and usual rates from Rina Mukherjee&#39;s khata.</p>
+        </div>
+      </section>
+
+      <!-- Microphone & Audio Upload -->
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm min-h-12 px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">mic</span>
+          <span data-design-text-token="label-lg">Speak order</span>
+        </button>
+
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm min-h-12 px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">audio_file</span>
+          <span data-design-text-token="label-lg">Audio file</span>
+        </button>
+      </div>
+
+      <!-- Primary Draft Order CTA -->
+      <a id="draft-order-cta" href="../draft-order/DraftOrder.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm min-h-14 w-full px-gutter-xl py-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-on-primary-container transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">receipt_long</span>
+        <span data-design-text-token="label-lg">Draft order</span>
+      </a>
+
+    </main>
+
+    <!-- Bottom Navigation (Shared Shell) -->
+    <nav aria-label="Main navigation" class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-3">
+      <a href="../today/Today.html" class="min-h-16 py-gutter-sm flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">today</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+      </a>
+      <a href="../new-message/NewMessage.html" aria-current="page" class="min-h-16 py-gutter-sm flex flex-col items-center justify-center gap-gutter-xs text-light-primary border-t-2 border-light-primary">
+        <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">add_comment</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">New Message</span>
+      </a>
+      <a href="../customers/Customers.html" class="min-h-16 py-gutter-sm flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">group</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Customers</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    const sampleText = 'Dada 2kg gobindobhog chal, 1 ltr dhara sarso tel r 500g masoor dal pathiye deben bikele';
+    function pasteSample() {
+      document.getElementById('whatsapp-box').value = sampleText;
+    }
+    function setMsgState(state, tabBtn) {
+      document.querySelectorAll('.state-tab').forEach(b => {
+        b.classList.remove('bg-light-surface-container-lowest', 'text-light-primary');
+        b.classList.add('text-light-on-surface-variant');
+        b.setAttribute('aria-selected', 'false');
+      });
+      if (tabBtn) {
+        tabBtn.classList.add('bg-light-surface-container-lowest', 'text-light-primary');
+        tabBtn.classList.remove('text-light-on-surface-variant');
+        tabBtn.setAttribute('aria-selected', 'true');
+      }
+      const box = document.getElementById('whatsapp-box');
+      const errBanner = document.getElementById('msg-error-banner');
+      const emptyState = document.getElementById('msg-empty-state');
+      const loadingState = document.getElementById('msg-loading-state');
+      const cta = document.getElementById('draft-order-cta');
+
+      errBanner.hidden = state !== 'error';
+      emptyState.hidden = state !== 'empty';
+      loadingState.hidden = state !== 'loading';
+
+      if (state === 'empty') {
+        box.value = '';
+        cta.classList.add('opacity-50', 'pointer-events-none');
+      } else if (state === 'loading') {
+        box.value = sampleText;
+        cta.classList.add('opacity-50', 'pointer-events-none');
+      } else if (state === 'error') {
+        box.value = '??? voice note 0:04';
+        cta.classList.remove('opacity-50', 'pointer-events-none');
+      } else {
+        box.value = sampleText;
+        cta.classList.remove('opacity-50', 'pointer-events-none');
+      }
+    }
+  </script>
+
+
+</body></html>

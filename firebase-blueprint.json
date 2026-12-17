@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Shopkeeper profile and khata workspace configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "locality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "shopName", "locality", "seeded", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "A neighborhood customer with khata balance, preferred language, and due date.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "lane": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "balanceDue": {
+          "type": "number"
+        },
+        "statusText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "promisedDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "maxLength": 8
+        },
+        "deliveryPreference": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "lane",
+        "balanceDue",
+        "statusText",
+        "promisedDate",
+        "preferredLanguage",
+        "deliveryPreference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Scheduled delivery entry shown on Today screen.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "amount": {
+          "type": "number"
+        },
+        "prevDue": {
+          "type": "number"
+        },
+        "deliveryDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "slotLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "delivered"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "customerId",
+        "customerName",
+        "itemsSummary",
+        "amount",
+        "prevDue",
+        "deliveryDate",
+        "slotLabel",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TimelineEntry": {
+      "title": "TimelineEntry",
+      "description": "Dated khata timeline entry (order, due order, promise, payment, or reminder).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["order", "order_due", "promise", "payment", "reminder"],
+          "maxLength": 20
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "amount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customerId", "entryType", "dateLabel", "title", "description", "amount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated shopkeeper profile and workspace anchor"
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer khata records owned by the shopkeeper"
+    },
+    "/users/{userId}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "Daily delivery queue entries owned by the shopkeeper"
+    },
+    "/users/{userId}/customers/{customerId}/timeline/{entryId}": {
+      "schema": { "$ref": "#/entities/TimelineEntry" },
+      "description": "Chronological khata entries for a customer"
+    }
+  }
+}

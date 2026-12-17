@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-paid: #156E3F;
+  --color-on-paid: #FFFFFF;
+  --color-paid-container: #E3F5EB;
+  --color-on-paid-container: #0D4D2B;
+
+  --color-due: #9A5200;
+  --color-on-due: #FFFFFF;
+  --color-due-container: #FEF0D6;
+  --color-on-due-container: #6B3800;
+
+  --color-light-primary: #8F141D;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #FBE9EA;
+  --color-light-on-primary-container: #68000E;
+
+  --color-light-secondary: #76312F;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #F5E2DF;
+  --color-light-on-secondary-container: #591B1B;
+
+  --color-light-tertiary: #1D5E75;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #E1F2F8;
+  --color-light-on-tertiary-container: #0C3D4F;
+
+  --color-light-error: #B31B1B;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FDE8E8;
+  --color-light-on-error-container: #7A0D0D;
+
+  --color-light-background: #FAF7F2;
+  --color-light-on-background: #231917;
+  --color-light-surface: #FAF7F2;
+  --color-light-surface-dim: #EAE3D7;
+  --color-light-surface-bright: #FFFDF9;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F4EFE6;
+  --color-light-surface-container: #EDE5DA;
+  --color-light-surface-container-high: #E5DCD0;
+  --color-light-surface-container-highest: #DDD2C4;
+  --color-light-on-surface: #231917;
+  --color-light-surface-variant: #EDE5DA;
+  --color-light-on-surface-variant: #5A4945;
+  --color-light-outline: #7D6B66;
+  --color-light-outline-variant: #D5C9BA;
+  --color-light-inverse-surface: #322624;
+  --color-light-inverse-on-surface: #FAF7F2;
+  --color-light-inverse-primary: #FFB3AF;
+
+  --font-display: "Poppins", sans-serif;
+  --font-headline: "Poppins", sans-serif;
+  --font-title: "Commissioner", sans-serif;
+  --font-body: "Commissioner", sans-serif;
+  --font-label: "Commissioner", sans-serif;
+  --font-mono: "Spline Sans Mono", monospace;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+.material-symbols-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+.font-bengali {
+  font-family: "Noto Sans Bengali", sans-serif;
+}
+
+.font-devanagari {
+  font-family: "Noto Sans Devanagari", sans-serif;
+}

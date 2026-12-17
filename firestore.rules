@@ -1,0 +1,235 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isUserOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'shopName', 'locality', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'shopName', 'locality', 'seeded', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.shopName is string
+        && data.shopName.size() >= 1
+        && data.shopName.size() <= 80
+        && data.locality is string
+        && data.locality.size() >= 1
+        && data.locality.size() <= 80
+        && data.seeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'phone', 'lane', 'balanceDue', 'statusText', 'promisedDate', 'preferredLanguage', 'deliveryPreference', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'phone', 'lane', 'balanceDue', 'statusText', 'promisedDate', 'preferredLanguage', 'deliveryPreference', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.phone is string
+        && data.phone.size() <= 24
+        && data.lane is string
+        && data.lane.size() <= 80
+        && data.balanceDue is number
+        && data.balanceDue >= 0
+        && data.balanceDue <= 10000000
+        && data.statusText is string
+        && data.statusText.size() >= 1
+        && data.statusText.size() <= 80
+        && data.promisedDate is string
+        && data.promisedDate.size() <= 20
+        && data.preferredLanguage is string
+        && data.preferredLanguage in ['en', 'bn', 'hi']
+        && data.deliveryPreference is string
+        && data.deliveryPreference.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDelivery(data, userId) {
+      return data.keys().hasAll(['ownerId', 'customerId', 'customerName', 'itemsSummary', 'amount', 'prevDue', 'deliveryDate', 'slotLabel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'customerId', 'customerName', 'itemsSummary', 'amount', 'prevDue', 'deliveryDate', 'slotLabel', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.customerId is string
+        && isValidId(data.customerId)
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 80
+        && data.itemsSummary is string
+        && data.itemsSummary.size() >= 1
+        && data.itemsSummary.size() <= 300
+        && data.amount is number
+        && data.amount >= 0
+        && data.amount <= 10000000
+        && data.prevDue is number
+        && data.prevDue >= 0
+        && data.prevDue <= 10000000
+        && data.deliveryDate is string
+        && data.deliveryDate.size() >= 1
+        && data.deliveryDate.size() <= 20
+        && data.slotLabel is string
+        && data.slotLabel.size() <= 60
+        && data.status is string
+        && data.status in ['pending', 'delivered']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimelineEntry(data, userId, customerId) {
+      return data.keys().hasAll(['ownerId', 'customerId', 'entryType', 'dateLabel', 'title', 'description', 'amount', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'customerId', 'entryType', 'dateLabel', 'title', 'description', 'amount', 'createdAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.customerId is string
+        && isValidId(data.customerId)
+        && data.customerId == customerId
+        && data.entryType is string
+        && data.entryType in ['order', 'order_due', 'promise', 'payment', 'reminder']
+        && data.dateLabel is string
+        && data.dateLabel.size() >= 1
+        && data.dateLabel.size() <= 30
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 300
+        && data.amount is number
+        && data.amount >= -10000000
+        && data.amount <= 10000000
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isUserOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'seeded', 'updatedAt']);
+      allow delete: if false;
+
+      match /customers/{customerId} {
+        allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(customerId);
+        allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceDue', 'statusText', 'promisedDate', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'lane', 'deliveryPreference', 'preferredLanguage', 'statusText', 'promisedDate', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(customerId)
+          && existing().ownerId == request.auth.uid;
+
+        match /timeline/{entryId} {
+          allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(customerId) && isValidId(entryId);
+          allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid && existing().customerId == customerId;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(customerId)
+            && isValidId(entryId)
+            && isValidTimelineEntry(incoming(), userId, customerId)
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/customers/$(customerId));
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(customerId)
+            && isValidId(entryId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      match /deliveries/{deliveryId} {
+        allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(deliveryId);
+        allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(deliveryId)
+          && isValidDelivery(incoming(), userId)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(deliveryId)
+          && isValidDelivery(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().customerId == existing().customerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status == 'pending'
+          && (
+            (incoming().status == 'delivered' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || (incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['itemsSummary', 'amount', 'deliveryDate', 'slotLabel', 'updatedAt']))
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(deliveryId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

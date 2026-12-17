@@ -1,0 +1,6 @@
+{
+  "name": "Para Khata",
+  "description": "Neighborhood shopkeeper khata, WhatsApp order drafting, delivery tracker, and payment reminder ledger for Ballygunge.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
