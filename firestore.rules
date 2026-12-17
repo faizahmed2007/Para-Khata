@@ -230,6 +230,137 @@ service cloud.firestore {
           && isValidId(deliveryId)
           && existing().ownerId == request.auth.uid;
       }
+
+      function isValidShop(data, userId, shopKey) {
+        return data.keys().hasAll(['ownerId', 'shopKey', 'shopName', 'locality', 'ownerName', 'phone', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['ownerId', 'shopKey', 'shopName', 'locality', 'ownerName', 'phone', 'createdAt', 'updatedAt'])
+          && data.ownerId is string
+          && isValidId(data.ownerId)
+          && data.ownerId == userId
+          && data.shopKey is string
+          && data.shopKey.size() >= 1
+          && data.shopKey.size() <= 64
+          && isValidId(data.shopKey)
+          && data.shopKey == shopKey
+          && data.shopName is string
+          && data.shopName.size() >= 1
+          && data.shopName.size() <= 80
+          && data.locality is string
+          && data.locality.size() <= 80
+          && data.ownerName is string
+          && data.ownerName.size() <= 80
+          && data.phone is string
+          && data.phone.size() <= 24
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      match /shops/{shopKey} {
+        allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(shopKey);
+        allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(shopKey)
+          && isValidShop(incoming(), userId, shopKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(shopKey)
+          && isValidShop(incoming(), userId, shopKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().shopKey == existing().shopKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'ownerName', 'phone', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(shopKey)
+          && existing().ownerId == request.auth.uid;
+
+        match /customers/{customerId} {
+          allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(shopKey) && isValidId(customerId);
+          allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(customerId)
+            && isValidCustomer(incoming(), userId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(customerId)
+            && isValidCustomer(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['balanceDue', 'statusText', 'promisedDate', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'lane', 'deliveryPreference', 'preferredLanguage', 'statusText', 'promisedDate', 'updatedAt'])
+            );
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(customerId)
+            && existing().ownerId == request.auth.uid;
+
+          match /timeline/{entryId} {
+            allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(shopKey) && isValidId(customerId) && isValidId(entryId);
+            allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid && existing().customerId == customerId;
+            allow create: if isVerifiedOwner(userId)
+              && isValidId(userId)
+              && isValidId(shopKey)
+              && isValidId(customerId)
+              && isValidId(entryId)
+              && isValidTimelineEntry(incoming(), userId, customerId)
+              && incoming().createdAt == request.time
+              && existsAfter(/databases/$(database)/documents/users/$(userId)/shops/$(shopKey)/customers/$(customerId));
+            allow update: if false;
+            allow delete: if isVerifiedOwner(userId)
+              && isValidId(userId)
+              && isValidId(shopKey)
+              && isValidId(customerId)
+              && isValidId(entryId)
+              && existing().ownerId == request.auth.uid;
+          }
+        }
+
+        match /deliveries/{deliveryId} {
+          allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(shopKey) && isValidId(deliveryId);
+          allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(deliveryId)
+            && isValidDelivery(incoming(), userId)
+            && incoming().status == 'pending'
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/shops/$(shopKey)/customers/$(incoming().customerId));
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(deliveryId)
+            && isValidDelivery(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().customerId == existing().customerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && existing().status == 'pending'
+            && (
+              (incoming().status == 'delivered' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['itemsSummary', 'amount', 'deliveryDate', 'slotLabel', 'updatedAt']))
+            );
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(deliveryId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
     }
   }
 }

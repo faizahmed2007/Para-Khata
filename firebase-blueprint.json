@@ -224,24 +224,88 @@
         }
       },
       "required": ["ownerId", "customerId", "entryType", "dateLabel", "title", "description", "amount", "createdAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Registered neighborhood retail shop owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "locality": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "shopKey", "shopName", "locality", "ownerName", "phone", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Authenticated shopkeeper profile and workspace anchor"
+      "description": "Authenticated shopkeeper profile and default Maa Tara Stores anchor"
     },
     "/users/{userId}/customers/{customerId}": {
       "schema": { "$ref": "#/entities/Customer" },
-      "description": "Customer khata records owned by the shopkeeper"
+      "description": "Default shop customer khata records owned by the shopkeeper"
     },
     "/users/{userId}/deliveries/{deliveryId}": {
       "schema": { "$ref": "#/entities/Delivery" },
-      "description": "Daily delivery queue entries owned by the shopkeeper"
+      "description": "Default shop daily delivery queue entries"
     },
     "/users/{userId}/customers/{customerId}/timeline/{entryId}": {
       "schema": { "$ref": "#/entities/TimelineEntry" },
-      "description": "Chronological khata entries for a customer"
+      "description": "Chronological khata entries for a customer in the default shop"
+    },
+    "/users/{userId}/shops/{shopKey}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Additional registered shops owned by the authenticated user"
+    },
+    "/users/{userId}/shops/{shopKey}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer khata records inside a registered shop"
+    },
+    "/users/{userId}/shops/{shopKey}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "Daily delivery queue entries inside a registered shop"
+    },
+    "/users/{userId}/shops/{shopKey}/customers/{customerId}/timeline/{entryId}": {
+      "schema": { "$ref": "#/entities/TimelineEntry" },
+      "description": "Chronological khata entries inside a registered shop"
     }
   }
 }

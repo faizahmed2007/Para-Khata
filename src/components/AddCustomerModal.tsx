@@ -9,7 +9,7 @@ interface AddCustomerModalProps {
 }
 
 export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalProps) {
-  const { addCustomer } = useKhata();
+  const { activeShop, addCustomer } = useKhata();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [lane, setLane] = useState('');
@@ -64,7 +64,7 @@ export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalP
               Add new customer
             </h2>
             <p className="font-body text-sm text-light-on-surface-variant">
-              Open a new Maa Tara Stores account
+              Open a new {activeShop.shopName} account
             </p>
           </div>
           <button

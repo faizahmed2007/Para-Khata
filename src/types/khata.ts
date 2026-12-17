@@ -3,7 +3,18 @@ export type AppRoute =
   | { name: 'new-message'; preselectedCustomerId?: string }
   | { name: 'draft-order' }
   | { name: 'customers' }
-  | { name: 'customer-detail'; customerId: string };
+  | { name: 'customer-detail'; customerId: string }
+  | { name: 'reports' };
+
+export interface ShopInfo {
+  shopKey: string;
+  ownerId: string;
+  shopName: string;
+  locality: string;
+  ownerName: string;
+  phone: string;
+  isDefault?: boolean;
+}
 
 export type TimelineEntryType = 'order' | 'order_due' | 'promise' | 'payment' | 'reminder';
 

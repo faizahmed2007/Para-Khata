@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 import {
@@ -48,11 +49,23 @@ import {
   DraftOrderState,
   MemoryContextResponse,
   ReminderLang,
+  ShopInfo,
   TimelineEntry,
 } from '../types/khata';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getShopBaseSegments(uid: string, shopKey: string): string[] {
+  if (!shopKey || shopKey === 'default') {
+    return ['users', uid];
+  }
+  return ['users', uid, 'shops', shopKey];
+}
+
+function getShopSubPath(uid: string, shopKey: string, sub: string): string {
+  return `${getShopBaseSegments(uid, shopKey).join('/')}/${sub}`;
 }
 
 interface KhataContextValue {
@@ -63,6 +76,16 @@ interface KhataContextValue {
   authError: string | null;
   syncError: string | null;
   clearSyncError: () => void;
+  shops: ShopInfo[];
+  activeShop: ShopInfo;
+  activeShopKey: string;
+  switchShop: (shopKey: string) => void;
+  registerShop: (input: {
+    shopName: string;
+    locality: string;
+    ownerName: string;
+    phone: string;
+  }) => Promise<ShopInfo>;
   customers: Customer[];
   deliveries: Delivery[];
   timelines: Record<string, TimelineEntry[]>;
@@ -73,6 +96,7 @@ interface KhataContextValue {
   signOutGoogle: () => Promise<void>;
   resetDemoData: () => Promise<void>;
   loadCustomerDetails: (customerId: string) => Promise<void>;
+  loadAllTimelinesForReport: () => Promise<Record<string, TimelineEntry[]>>;
   fetchCustomerMemory: (customerId: string) => Promise<MemoryContextResponse>;
   markDelivered: (deliveryId: string) => Promise<void>;
   updatePendingOrder: (
@@ -116,6 +140,13 @@ export function KhataProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
+  const [defaultShopProfile, setDefaultShopProfile] = useState<{
+    shopName: string;
+    locality: string;
+  }>({ shopName: SHOP_NAME, locality: SHOP_LOCALITY });
+  const [registeredShops, setRegisteredShops] = useState<ShopInfo[]>([]);
+  const [activeShopKey, setActiveShopKey] = useState<string>('default');
+
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [timelines, setTimelines] = useState<Record<string, TimelineEntry[]>>({});
@@ -131,11 +162,20 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       setAuthReady(true);
       if (!nextUser) {
         setProfileSeeded(false);
+        setRegisteredShops([]);
+        setActiveShopKey('default');
         setCustomers([]);
         setDeliveries([]);
         setTimelines({});
         setMemoryContexts({});
         setDraftOrder(null);
+      } else {
+        try {
+          const savedKey = localStorage.getItem(`para_khata_active_shop_${nextUser.uid}`);
+          if (savedKey) setActiveShopKey(savedKey);
+        } catch {
+          // ignore localStorage read failure
+        }
       }
     });
     return unsub;
@@ -151,7 +191,16 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       try {
         const snap = await getDoc(doc(db, 'users', uid));
         if (!active) return;
-        setProfileSeeded(Boolean(snap.exists() && snap.data()?.seeded === true));
+        if (snap.exists() && snap.data()?.seeded === true) {
+          const data = snap.data() as { shopName?: string; locality?: string };
+          setDefaultShopProfile({
+            shopName: data.shopName || SHOP_NAME,
+            locality: data.locality || SHOP_LOCALITY,
+          });
+          setProfileSeeded(true);
+        } else {
+          setProfileSeeded(false);
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       } finally {
@@ -165,11 +214,66 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, user]);
 
+  // Listen to user's additional registered shops
+  useEffect(() => {
+    if (!authReady || !user || !profileSeeded) return;
+    const uid = user.uid;
+    const shopsPath = `users/${uid}/shops`;
+    const unsubShops = onSnapshot(
+      query(collection(db, shopsPath), where('ownerId', '==', uid), limit(25)),
+      (snapshot) => {
+        const next: ShopInfo[] = snapshot.docs.map((d) => {
+          const data = d.data() as Partial<ShopInfo>;
+          return {
+            shopKey: data.shopKey || d.id,
+            ownerId: data.ownerId || uid,
+            shopName: data.shopName || 'Registered Shop',
+            locality: data.locality || '',
+            ownerName: data.ownerName || '',
+            phone: data.phone || '',
+          };
+        });
+        next.sort((a, b) => a.shopName.localeCompare(b.shopName));
+        setRegisteredShops(next);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, shopsPath);
+      },
+    );
+    return () => unsubShops();
+  }, [authReady, user, profileSeeded]);
+
+  const shops = useMemo<ShopInfo[]>(() => {
+    const uid = user?.uid || '';
+    const defaultShop: ShopInfo = {
+      shopKey: 'default',
+      ownerId: uid,
+      shopName: defaultShopProfile.shopName || SHOP_NAME,
+      locality: defaultShopProfile.locality || SHOP_LOCALITY,
+      ownerName: user?.displayName || '',
+      phone: '',
+      isDefault: true,
+    };
+    return [defaultShop, ...registeredShops];
+  }, [user, defaultShopProfile, registeredShops]);
+
+  // Ensure activeShopKey falls back to 'default' if selected shop isn't in list yet
+  const effectiveShopKey = useMemo(() => {
+    if (activeShopKey === 'default') return 'default';
+    return registeredShops.some((s) => s.shopKey === activeShopKey) ? activeShopKey : 'default';
+  }, [activeShopKey, registeredShops]);
+
+  const activeShop = useMemo(
+    () => shops.find((s) => s.shopKey === effectiveShopKey) || shops[0],
+    [shops, effectiveShopKey],
+  );
+
+  // Listen to active shop's customers and deliveries
   useEffect(() => {
     if (!authReady || !user || !profileSeeded) return;
     const uid = user.uid;
 
-    const customersPath = `users/${uid}/customers`;
+    const customersPath = getShopSubPath(uid, effectiveShopKey, 'customers');
     const unsubCustomers = onSnapshot(
       query(collection(db, customersPath), where('ownerId', '==', uid), limit(50)),
       (snapshot) => {
@@ -200,7 +304,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       },
     );
 
-    const deliveriesPath = `users/${uid}/deliveries`;
+    const deliveriesPath = getShopSubPath(uid, effectiveShopKey, 'deliveries');
     const unsubDeliveries = onSnapshot(
       query(collection(db, deliveriesPath), where('ownerId', '==', uid), limit(50)),
       (snapshot) => {
@@ -220,7 +324,109 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       unsubCustomers();
       unsubDeliveries();
     };
-  }, [authReady, user, profileSeeded]);
+  }, [authReady, user, profileSeeded, effectiveShopKey]);
+
+  const switchShop = useCallback(
+    (shopKey: string) => {
+      setActiveShopKey(shopKey);
+      setTimelines({});
+      setMemoryContexts({});
+      setDraftOrder(null);
+      if (user) {
+        try {
+          localStorage.setItem(`para_khata_active_shop_${user.uid}`, shopKey);
+        } catch {
+          // ignore localStorage write error
+        }
+      }
+    },
+    [user],
+  );
+
+  const registerShop = useCallback(
+    async (input: {
+      shopName: string;
+      locality: string;
+      ownerName: string;
+      phone: string;
+    }): Promise<ShopInfo> => {
+      if (!user) throw new Error('Please sign in with Google first.');
+      const uid = user.uid;
+      const cleanName = input.shopName.trim().slice(0, 80);
+      if (!cleanName) throw new Error('Shop name is required.');
+      const cleanLocality = input.locality.trim().slice(0, 80);
+      const cleanOwner = input.ownerName.trim().slice(0, 80);
+      const cleanPhone = input.phone.trim().slice(0, 24);
+      const shopKey = makeId('shop').replace(/-/g, '_');
+
+      setCloudLoading(true);
+      setSyncError(null);
+      try {
+        const batch = writeBatch(db);
+        const profileRef = doc(db, 'users', uid);
+        const profileSnap = await getDoc(profileRef);
+        if (!profileSnap.exists()) {
+          batch.set(profileRef, {
+            ownerId: uid,
+            shopName: SHOP_NAME,
+            locality: SHOP_LOCALITY,
+            seeded: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (profileSnap.data()?.seeded !== true) {
+          batch.update(profileRef, {
+            shopName: profileSnap.data()?.shopName || SHOP_NAME,
+            locality: profileSnap.data()?.locality || SHOP_LOCALITY,
+            seeded: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const shopRef = doc(db, 'users', uid, 'shops', shopKey);
+        batch.set(shopRef, {
+          ownerId: uid,
+          shopKey,
+          shopName: cleanName,
+          locality: cleanLocality,
+          ownerName: cleanOwner,
+          phone: cleanPhone,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await batch.commit();
+
+        const created: ShopInfo = {
+          shopKey,
+          ownerId: uid,
+          shopName: cleanName,
+          locality: cleanLocality,
+          ownerName: cleanOwner,
+          phone: cleanPhone,
+        };
+
+        setRegisteredShops((prev) => [...prev, created]);
+        setProfileSeeded(true);
+        setActiveShopKey(shopKey);
+        setTimelines({});
+        setMemoryContexts({});
+        setDraftOrder(null);
+        try {
+          localStorage.setItem(`para_khata_active_shop_${uid}`, shopKey);
+        } catch {
+          // ignore storage error
+        }
+        return created;
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : 'Failed to register shop.');
+        handleFirestoreError(err, OperationType.CREATE, `users/${uid}/shops/${shopKey}`);
+      } finally {
+        setCloudLoading(false);
+      }
+    },
+    [user],
+  );
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
@@ -244,13 +450,14 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
 
     try {
-      // 1. Read existing customers and deliveries so we can delete them cleanly
+      const defaultCustomersPath = getShopSubPath(uid, 'default', 'customers');
+      const defaultDeliveriesPath = getShopSubPath(uid, 'default', 'deliveries');
+
       const [existingCustSnap, existingDelSnap] = await Promise.all([
-        getDocs(query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid), limit(50))),
-        getDocs(query(collection(db, 'users', uid, 'deliveries'), where('ownerId', '==', uid), limit(50))),
+        getDocs(query(collection(db, defaultCustomersPath), where('ownerId', '==', uid), limit(50))),
+        getDocs(query(collection(db, defaultDeliveriesPath), where('ownerId', '==', uid), limit(50))),
       ]);
 
-      // Forget Geniffy memory for existing + demo customer IDs
       const idsToForget = new Set<string>([
         'rina_das',
         'sourav_sen',
@@ -263,52 +470,51 @@ export function KhataProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({ customerId: cid }),
           });
         } catch (err) {
-          // If Geniffy key is missing/unconfigured, still allow Firestore demo reset and surface info
           console.warn(`Geniffy forget skipped for ${cid}:`, err);
         }
       }
 
-      const batch = writeBatch(db);
+      const deleteBatch = writeBatch(db);
+      let hasDeletes = false;
 
       for (const delDoc of existingDelSnap.docs) {
-        batch.delete(delDoc.ref);
+        deleteBatch.delete(delDoc.ref);
+        hasDeletes = true;
       }
 
       for (const custDoc of existingCustSnap.docs) {
-        const [tSnap, mSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, 'users', uid, 'customers', custDoc.id, 'timeline'),
-              where('ownerId', '==', uid),
-              where('customerId', '==', custDoc.id),
-              limit(50),
-            ),
+        const tSnap = await getDocs(
+          query(
+            collection(db, `${defaultCustomersPath}/${custDoc.id}/timeline`),
+            where('ownerId', '==', uid),
+            where('customerId', '==', custDoc.id),
+            limit(50),
           ),
-          getDocs(
-            query(
-              collection(db, 'users', uid, 'customers', custDoc.id, 'rememberedItems'),
-              where('ownerId', '==', uid),
-              where('customerId', '==', custDoc.id),
-              limit(50),
-            ),
-          ),
-        ]);
-        tSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
-        mSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
-        batch.delete(custDoc.ref);
+        );
+        tSnap.docs.forEach((docSnap) => {
+          deleteBatch.delete(docSnap.ref);
+          hasDeletes = true;
+        });
+        deleteBatch.delete(custDoc.ref);
+        hasDeletes = true;
       }
 
+      if (hasDeletes) {
+        await deleteBatch.commit();
+      }
+
+      const seedBatch = writeBatch(db);
       const profileRef = doc(db, 'users', uid);
       const profileSnap = await getDoc(profileRef);
       if (profileSnap.exists()) {
-        batch.update(profileRef, {
+        seedBatch.update(profileRef, {
           shopName: SHOP_NAME,
           locality: SHOP_LOCALITY,
           seeded: true,
           updatedAt: serverTimestamp(),
         });
       } else {
-        batch.set(profileRef, {
+        seedBatch.set(profileRef, {
           ownerId: uid,
           shopName: SHOP_NAME,
           locality: SHOP_LOCALITY,
@@ -320,7 +526,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
       const demoCustomers = buildDemoCustomers(uid);
       for (const c of demoCustomers) {
-        batch.set(doc(db, 'users', uid, 'customers', c.id), {
+        seedBatch.set(doc(db, defaultCustomersPath, c.id), {
           ownerId: uid,
           name: c.name,
           phone: c.phone,
@@ -335,56 +541,92 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         });
       }
 
-      await batch.commit();
+      await seedBatch.commit();
+      setDefaultShopProfile({ shopName: SHOP_NAME, locality: SHOP_LOCALITY });
+      setActiveShopKey('default');
+      try {
+        localStorage.setItem(`para_khata_active_shop_${uid}`, 'default');
+      } catch {
+        // ignore storage error
+      }
       setTimelines({});
       setMemoryContexts({});
       setDraftOrder(null);
       setProfileSeeded(true);
     } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to reset demo data.');
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
     } finally {
       setCloudLoading(false);
     }
   }, [user]);
 
+  const fetchTimelineForCustomer = useCallback(
+    async (uid: string, shopKey: string, customerId: string): Promise<TimelineEntry[]> => {
+      const timelinePath = getShopSubPath(uid, shopKey, `customers/${customerId}/timeline`);
+      const tSnap = await getDocs(
+        query(
+          collection(db, timelinePath),
+          where('ownerId', '==', uid),
+          where('customerId', '==', customerId),
+          limit(50),
+        ),
+      );
+      const fetched: TimelineEntry[] = tSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<TimelineEntry, 'id'>),
+      }));
+      fetched.sort((a, b) => {
+        const aTime =
+          a.createdAt && typeof (a.createdAt as { toMillis?: () => number }).toMillis === 'function'
+            ? (a.createdAt as { toMillis: () => number }).toMillis()
+            : 0;
+        const bTime =
+          b.createdAt && typeof (b.createdAt as { toMillis?: () => number }).toMillis === 'function'
+            ? (b.createdAt as { toMillis: () => number }).toMillis()
+            : 0;
+        return bTime - aTime;
+      });
+      return fetched;
+    },
+    [],
+  );
+
   const loadCustomerDetails = useCallback(
     async (customerId: string) => {
       if (!profileSeeded || !user) return;
       const uid = user.uid;
-      const timelinePath = `users/${uid}/customers/${customerId}/timeline`;
+      const timelinePath = getShopSubPath(uid, effectiveShopKey, `customers/${customerId}/timeline`);
       try {
-        const tSnap = await getDocs(
-          query(
-            collection(db, timelinePath),
-            where('ownerId', '==', uid),
-            where('customerId', '==', customerId),
-            limit(50),
-          ),
-        );
-
-        const fetchedTimeline: TimelineEntry[] = tSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<TimelineEntry, 'id'>),
-        }));
-        fetchedTimeline.sort((a, b) => {
-          const aTime =
-            a.createdAt && typeof (a.createdAt as { toMillis?: () => number }).toMillis === 'function'
-              ? (a.createdAt as { toMillis: () => number }).toMillis()
-              : 0;
-          const bTime =
-            b.createdAt && typeof (b.createdAt as { toMillis?: () => number }).toMillis === 'function'
-              ? (b.createdAt as { toMillis: () => number }).toMillis()
-              : 0;
-          return bTime - aTime;
-        });
-
+        const fetchedTimeline = await fetchTimelineForCustomer(uid, effectiveShopKey, customerId);
         setTimelines((prev) => ({ ...prev, [customerId]: fetchedTimeline }));
       } catch (err) {
         handleFirestoreError(err, OperationType.LIST, timelinePath);
       }
     },
-    [profileSeeded, user],
+    [profileSeeded, user, effectiveShopKey, fetchTimelineForCustomer],
   );
+
+  const loadAllTimelinesForReport = useCallback(async (): Promise<Record<string, TimelineEntry[]>> => {
+    if (!profileSeeded || !user) return {};
+    const uid = user.uid;
+    const result: Record<string, TimelineEntry[]> = {};
+    const targetCustomers = customers.slice(0, 50);
+
+    await Promise.all(
+      targetCustomers.map(async (cust) => {
+        const timelinePath = getShopSubPath(uid, effectiveShopKey, `customers/${cust.id}/timeline`);
+        try {
+          result[cust.id] = await fetchTimelineForCustomer(uid, effectiveShopKey, cust.id);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.LIST, timelinePath);
+        }
+      }),
+    );
+
+    setTimelines((prev) => ({ ...prev, ...result }));
+    return result;
+  }, [profileSeeded, user, customers, effectiveShopKey, fetchTimelineForCustomer]);
 
   const fetchCustomerMemory = useCallback(
     async (customerId: string): Promise<MemoryContextResponse> => {
@@ -403,7 +645,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       const target = deliveries.find((d) => d.id === deliveryId);
       if (!target || target.status === 'delivered') return;
 
-      const path = `users/${user.uid}/deliveries/${deliveryId}`;
+      const path = `${getShopSubPath(user.uid, effectiveShopKey, 'deliveries')}/${deliveryId}`;
       try {
         await updateDoc(doc(db, path), {
           status: 'delivered',
@@ -413,7 +655,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(err, OperationType.UPDATE, path);
       }
     },
-    [deliveries, user],
+    [deliveries, user, effectiveShopKey],
   );
 
   const updatePendingOrder = useCallback(
@@ -449,9 +691,12 @@ export function KhataProvider({ children }: { children: ReactNode }) {
             : customer.statusText;
       const entryId = makeId('chg');
 
+      const deliveriesCol = getShopSubPath(uid, effectiveShopKey, 'deliveries');
+      const customersCol = getShopSubPath(uid, effectiveShopKey, 'customers');
+
       try {
         const batch = writeBatch(db);
-        batch.update(doc(db, 'users', uid, 'deliveries', deliveryId), {
+        batch.update(doc(db, deliveriesCol, deliveryId), {
           itemsSummary: cleanSummary,
           amount: cleanAmount,
           deliveryDate: cleanDate,
@@ -459,14 +704,14 @@ export function KhataProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
 
-        batch.update(doc(db, 'users', uid, 'customers', customer.id), {
+        batch.update(doc(db, customersCol, customer.id), {
           balanceDue: newBalance,
           statusText: newStatus.slice(0, 80),
           promisedDate: customer.promisedDate || '',
           updatedAt: serverTimestamp(),
         });
 
-        batch.set(doc(db, 'users', uid, 'customers', customer.id, 'timeline', entryId), {
+        batch.set(doc(db, customersCol, customer.id, 'timeline', entryId), {
           ownerId: uid,
           customerId: customer.id,
           entryType: 'order_due',
@@ -498,7 +743,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [user, deliveries, customers, loadCustomerDetails],
+    [user, deliveries, customers, effectiveShopKey, loadCustomerDetails],
   );
 
   const recordPayment = useCallback(
@@ -518,15 +763,17 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       const newPromisedDate = newBalance === 0 ? '' : customer.promisedDate || '';
       const entryId = makeId('pay');
 
+      const customersCol = getShopSubPath(uid, effectiveShopKey, 'customers');
+
       try {
         const batch = writeBatch(db);
-        batch.update(doc(db, 'users', uid, 'customers', customerId), {
+        batch.update(doc(db, customersCol, customerId), {
           balanceDue: newBalance,
           statusText: newStatus,
           promisedDate: newPromisedDate,
           updatedAt: serverTimestamp(),
         });
-        batch.set(doc(db, 'users', uid, 'customers', customerId, 'timeline', entryId), {
+        batch.set(doc(db, customersCol, customerId, 'timeline', entryId), {
           ownerId: uid,
           customerId,
           entryType: 'payment',
@@ -556,7 +803,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         setSyncError(msg);
       }
     },
-    [customers, user, loadCustomerDetails],
+    [customers, user, effectiveShopKey, loadCustomerDetails],
   );
 
   const addPromise = useCallback(
@@ -574,15 +821,17 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       const cleanStatus = `Promised ${promiseLabel}`.slice(0, 80);
       const entryId = makeId('prom');
 
+      const customersCol = getShopSubPath(uid, effectiveShopKey, 'customers');
+
       try {
         const batch = writeBatch(db);
-        batch.update(doc(db, 'users', uid, 'customers', customerId), {
+        batch.update(doc(db, customersCol, customerId), {
           balanceDue: customer.balanceDue,
           statusText: cleanStatus,
           promisedDate: cleanPromiseIso,
           updatedAt: serverTimestamp(),
         });
-        batch.set(doc(db, 'users', uid, 'customers', customerId, 'timeline', entryId), {
+        batch.set(doc(db, customersCol, customerId, 'timeline', entryId), {
           ownerId: uid,
           customerId,
           entryType: 'promise',
@@ -610,13 +859,13 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         setSyncError(msg);
       }
     },
-    [customers, user, loadCustomerDetails],
+    [customers, user, effectiveShopKey, loadCustomerDetails],
   );
 
   const updatePreferredLanguage = useCallback(
     async (customerId: string, lang: ReminderLang) => {
       if (!user) return;
-      const path = `users/${user.uid}/customers/${customerId}`;
+      const path = `${getShopSubPath(user.uid, effectiveShopKey, 'customers')}/${customerId}`;
       try {
         await updateDoc(doc(db, path), {
           preferredLanguage: lang,
@@ -626,7 +875,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(err, OperationType.UPDATE, path);
       }
     },
-    [user],
+    [user, effectiveShopKey],
   );
 
   const addCustomer = useCallback(
@@ -639,7 +888,8 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     }): Promise<Customer> => {
       if (!user) throw new Error('Please sign in first.');
       const uid = user.uid;
-      const id = makeId('cust');
+      const rawId = makeId('cust');
+      const id = effectiveShopKey === 'default' ? rawId : `${effectiveShopKey}_${rawId}`.slice(0, 120);
       const newCustomer: Customer = {
         id,
         ownerId: uid,
@@ -653,7 +903,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         deliveryPreference: input.deliveryPreference.trim().slice(0, 80) || 'Anytime',
       };
 
-      const path = `users/${uid}/customers/${id}`;
+      const path = `${getShopSubPath(uid, effectiveShopKey, 'customers')}/${id}`;
       try {
         await setDoc(doc(db, path), {
           ownerId: uid,
@@ -674,7 +924,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
       return newCustomer;
     },
-    [user],
+    [user, effectiveShopKey],
   );
 
   const forgetCustomer = useCallback(
@@ -682,18 +932,19 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       if (!user) return;
       const uid = user.uid;
 
-      // 1. Delete customer's labelled sources in Geniffy first (without deleting whole shop space)
       await apiFetch('/api/memory/forget', {
         method: 'POST',
         body: JSON.stringify({ customerId }),
       });
 
-      // 2. Delete all Firestore rows for this customer
+      const customersCol = getShopSubPath(uid, effectiveShopKey, 'customers');
+      const deliveriesCol = getShopSubPath(uid, effectiveShopKey, 'deliveries');
+
       try {
-        const [tSnap, mSnap, dSnap] = await Promise.all([
+        const [tSnap, dSnap] = await Promise.all([
           getDocs(
             query(
-              collection(db, 'users', uid, 'customers', customerId, 'timeline'),
+              collection(db, customersCol, customerId, 'timeline'),
               where('ownerId', '==', uid),
               where('customerId', '==', customerId),
               limit(50),
@@ -701,15 +952,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
           ),
           getDocs(
             query(
-              collection(db, 'users', uid, 'customers', customerId, 'rememberedItems'),
-              where('ownerId', '==', uid),
-              where('customerId', '==', customerId),
-              limit(50),
-            ),
-          ),
-          getDocs(
-            query(
-              collection(db, 'users', uid, 'deliveries'),
+              collection(db, deliveriesCol),
               where('ownerId', '==', uid),
               limit(50),
             ),
@@ -718,11 +961,10 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
         const batch = writeBatch(db);
         tSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
-        mSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
         dSnap.docs
           .filter((docSnap) => docSnap.data()?.customerId === customerId)
           .forEach((docSnap) => batch.delete(docSnap.ref));
-        batch.delete(doc(db, 'users', uid, 'customers', customerId));
+        batch.delete(doc(db, customersCol, customerId));
         await batch.commit();
 
         setTimelines((prev) => {
@@ -736,10 +978,10 @@ export function KhataProvider({ children }: { children: ReactNode }) {
           return copy;
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `users/${uid}/customers/${customerId}`);
+        handleFirestoreError(err, OperationType.DELETE, `${customersCol}/${customerId}`);
       }
     },
-    [user],
+    [user, effectiveShopKey],
   );
 
   const confirmDraftOrder = useCallback(
@@ -785,9 +1027,12 @@ export function KhataProvider({ children }: { children: ReactNode }) {
               ? customer.statusText
               : `Due from ${dateLabel}`;
 
+      const customersCol = getShopSubPath(uid, effectiveShopKey, 'customers');
+      const deliveriesCol = getShopSubPath(uid, effectiveShopKey, 'deliveries');
+
       try {
         const batch = writeBatch(db);
-        batch.set(doc(db, 'users', uid, 'deliveries', deliveryId), {
+        batch.set(doc(db, deliveriesCol, deliveryId), {
           ownerId: uid,
           customerId: customer.id,
           customerName: customer.name.slice(0, 80),
@@ -801,7 +1046,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
 
-        batch.set(doc(db, 'users', uid, 'customers', customer.id, 'timeline', orderEntryId), {
+        batch.set(doc(db, customersCol, customer.id, 'timeline', orderEntryId), {
           ownerId: uid,
           customerId: customer.id,
           entryType: newBalance > prevDue ? 'order_due' : 'order',
@@ -813,7 +1058,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         });
 
         if (cleanPaidNow > 0) {
-          batch.set(doc(db, 'users', uid, 'customers', customer.id, 'timeline', payEntryId), {
+          batch.set(doc(db, customersCol, customer.id, 'timeline', payEntryId), {
             ownerId: uid,
             customerId: customer.id,
             entryType: 'payment',
@@ -825,7 +1070,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
           });
         }
 
-        batch.update(doc(db, 'users', uid, 'customers', customer.id), {
+        batch.update(doc(db, customersCol, customer.id), {
           balanceDue: newBalance,
           statusText: newStatus.slice(0, 80),
           promisedDate: newBalance === 0 ? '' : customer.promisedDate || '',
@@ -864,7 +1109,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         setSyncError(msg);
       }
     },
-    [customers, user, loadCustomerDetails],
+    [customers, user, effectiveShopKey, loadCustomerDetails],
   );
 
   const logReminderSent = useCallback(
@@ -877,7 +1122,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       const langLabel = lang === 'bn' ? 'Bengali' : lang === 'hi' ? 'Hindi' : 'English';
       const entryId = makeId('rem');
 
-      const path = `users/${user.uid}/customers/${customerId}/timeline/${entryId}`;
+      const path = `${getShopSubPath(user.uid, effectiveShopKey, 'customers')}/${customerId}/timeline/${entryId}`;
       try {
         await setDoc(doc(db, path), {
           ownerId: user.uid,
@@ -894,7 +1139,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(err, OperationType.CREATE, path);
       }
     },
-    [customers, user, loadCustomerDetails],
+    [customers, user, effectiveShopKey, loadCustomerDetails],
   );
 
   const value: KhataContextValue = {
@@ -905,6 +1150,11 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     authError,
     syncError,
     clearSyncError,
+    shops,
+    activeShop,
+    activeShopKey: effectiveShopKey,
+    switchShop,
+    registerShop,
     customers,
     deliveries,
     timelines,
@@ -915,6 +1165,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     signOutGoogle,
     resetDemoData,
     loadCustomerDetails,
+    loadAllTimelinesForReport,
     fetchCustomerMemory,
     markDelivered,
     updatePendingOrder,

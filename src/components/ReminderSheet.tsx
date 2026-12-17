@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useKhata } from '../context/KhataContext';
-import { formatINR, SHOP_NAME } from '../data/seedData';
+import { formatINR } from '../data/seedData';
 import { apiFetch } from '../lib/api';
 import { Customer, ReminderLang } from '../types/khata';
 
@@ -10,7 +10,7 @@ interface ReminderSheetProps {
 }
 
 export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
-  const { logReminderSent } = useKhata();
+  const { activeShop, logReminderSent } = useKhata();
   const [lang, setLang] = useState<ReminderLang>('en');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,7 +30,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
             balanceDue: targetCustomer.balanceDue,
             statusText: targetCustomer.statusText,
             language: targetLang,
-            shopName: SHOP_NAME,
+            shopName: activeShop.shopName,
           }),
         });
         setMessage(res.message || '');
@@ -40,7 +40,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
         setLoading(false);
       }
     },
-    [],
+    [activeShop.shopName],
   );
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
         <div className="px-4 pt-5 pb-4 flex items-center justify-between">
           <div>
             <p className="font-label text-[13px] font-semibold text-light-on-surface-variant">
-              {SHOP_NAME} · Collections
+              {activeShop.shopName} · Collections
             </p>
             <p className="font-title text-[18px] font-semibold text-light-on-surface">
               {customer.name}

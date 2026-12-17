@@ -4,7 +4,9 @@ import { CustomersView } from './components/CustomersView';
 import { DraftOrderView } from './components/DraftOrderView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NewMessageView } from './components/NewMessageView';
+import { RegisterShopModal } from './components/RegisterShopModal';
 import { ReminderSheet } from './components/ReminderSheet';
+import { ReportsView } from './components/ReportsView';
 import { TodayView } from './components/TodayView';
 import { KhataProvider, useKhata } from './context/KhataContext';
 import { MAA_TARA_PRICE_LIST, SHOP_NAME } from './data/seedData';
@@ -36,7 +38,7 @@ function SignInScreen() {
               Shop owner sign-in
             </h2>
             <p className="font-body text-sm text-light-on-surface-variant text-pretty">
-              Sign in with Google to access {SHOP_NAME}&apos;s Firestore khata ledger, per-customer memory, voice order notes, and WhatsApp reminders.
+              Sign in with Google to manage your digital khata ledger, register shops, review monthly collections, and draft customer orders.
             </p>
           </div>
 
@@ -83,6 +85,7 @@ function SignInScreen() {
 
 function SetupWorkspaceScreen() {
   const { user, cloudLoading, resetDemoData, signOutGoogle } = useKhata();
+  const [registerOpen, setRegisterOpen] = useState(false);
 
   return (
     <div className="min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-4 font-body">
@@ -93,7 +96,7 @@ function SetupWorkspaceScreen() {
               storefront
             </span>
             <div>
-              <h1 className="font-headline text-xl font-bold">{SHOP_NAME}</h1>
+              <h1 className="font-headline text-xl font-bold">Para Khata</h1>
               <p className="font-mono text-xs text-light-primary-container">
                 {user?.email}
               </p>
@@ -108,29 +111,43 @@ function SetupWorkspaceScreen() {
           </button>
         </div>
 
-        <div className="p-6 flex flex-col gap-5">
+        <div className="p-6 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <h2 className="font-title text-lg font-semibold text-light-on-surface">
-              Load demo shop khata
+              Choose how to start
             </h2>
             <p className="font-body text-sm text-light-on-surface-variant text-pretty">
-              Initialize {SHOP_NAME} with test customers <strong>Rina Das</strong> and <strong>Sourav Sen</strong> and standard grocery rates.
+              Register your own retail shop or load the <strong>{SHOP_NAME}</strong> demo khata with Rina Das and Sourav Sen.
             </p>
           </div>
 
           <button
             type="button"
             disabled={cloudLoading}
-            onClick={resetDemoData}
+            onClick={() => setRegisterOpen(true)}
             className="inline-flex items-center justify-center gap-2 min-h-13 w-full px-5 py-3 rounded bg-light-primary text-light-on-primary font-label text-[15px] font-semibold hover:bg-light-on-primary-container disabled:opacity-60 transition-colors"
           >
             <span className="material-symbols-outlined text-xl" aria-hidden="true">
+              add_business
+            </span>
+            <span>Register a new shop</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={cloudLoading}
+            onClick={resetDemoData}
+            className="inline-flex items-center justify-center gap-2 min-h-12 w-full px-5 py-2.5 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-[15px] font-semibold hover:bg-light-surface-container disabled:opacity-60 transition-colors"
+          >
+            <span className="material-symbols-outlined text-xl text-light-primary" aria-hidden="true">
               play_arrow
             </span>
-            <span>{cloudLoading ? 'Setting up Maa Tara Stores...' : 'Start Maa Tara Stores khata'}</span>
+            <span>{cloudLoading ? 'Setting up Maa Tara Stores...' : 'Load Maa Tara Stores demo'}</span>
           </button>
         </div>
       </div>
+
+      <RegisterShopModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
     </div>
   );
 }
@@ -146,7 +163,7 @@ function ParaKhataApp() {
         <span className="material-symbols-outlined text-3xl text-light-primary animate-spin">
           progress_activity
         </span>
-        <span className="font-label text-sm font-semibold">Loading {SHOP_NAME}...</span>
+        <span className="font-label text-sm font-semibold">Loading Para Khata...</span>
       </div>
     );
   }
@@ -182,6 +199,7 @@ function ParaKhataApp() {
           onRemind={(customer) => setReminderCustomer(customer)}
         />
       )}
+      {route.name === 'reports' && <ReportsView onNavigate={setRoute} />}
 
       <ReminderSheet
         customer={reminderCustomer}

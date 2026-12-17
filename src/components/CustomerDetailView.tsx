@@ -16,6 +16,7 @@ export function CustomerDetailView({
   onRemind,
 }: CustomerDetailViewProps) {
   const {
+    activeShop,
     customers,
     timelines,
     memoryContexts,
@@ -75,7 +76,7 @@ export function CustomerDetailView({
         route={{ name: 'customers' }}
         onNavigate={onNavigate}
         title="Customer not found"
-        subtitle="Maa Tara Stores"
+        subtitle={activeShop.shopName}
         contextualBack={{
           label: 'Back to Customers',
           onBack: () => onNavigate({ name: 'customers' }),

@@ -10,7 +10,7 @@ interface TodayViewProps {
 }
 
 export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
-  const { customers, deliveries, markDelivered, updatePendingOrder } = useKhata();
+  const { activeShop, customers, deliveries, markDelivered, updatePendingOrder } = useKhata();
   const todayIso = getTodayIso();
 
   const [editingDelivery, setEditingDelivery] = useState<Delivery | null>(null);
@@ -73,7 +73,7 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
       route={{ name: 'today' }}
       onNavigate={onNavigate}
       title="Para Khata"
-      subtitle={getTodayHeaderDate()}
+      subtitle={`${activeShop.shopName} · ${getTodayHeaderDate()}`}
     >
       {/* Summary Figures */}
       <section aria-label="Today summary" className="grid grid-cols-2 gap-3 items-stretch">
