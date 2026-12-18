@@ -14,7 +14,8 @@ import {
 } from 'recharts';
 import { useKhata } from '../context/KhataContext';
 import { formatINR } from '../data/seedData';
-import { AppRoute, TimelineEntry } from '../types/khata';
+import { exportCustomerKhataPdf, exportMonthlyLedgerPdf } from '../lib/pdfExport';
+import { AppRoute, Customer, TimelineEntry } from '../types/khata';
 import { AppShell } from './AppShell';
 
 interface ReportsViewProps {
@@ -267,7 +268,7 @@ export function ReportsView({ onNavigate }: ReportsViewProps) {
       subtitle={`${activeShop.shopName} · Revenue & Ledger`}
     >
       {/* Controls Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2">
             <span className="font-label text-xs font-semibold text-light-on-surface-variant">
@@ -288,20 +289,67 @@ export function ReportsView({ onNavigate }: ReportsViewProps) {
           </label>
         </div>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={refreshReport}
-          className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-primary font-label text-xs font-semibold hover:bg-light-primary-container transition-colors disabled:opacity-50"
-        >
-          <span
-            className={`material-symbols-outlined text-base ${loading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={refreshReport}
+            className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-primary font-label text-xs font-semibold hover:bg-light-primary-container transition-colors disabled:opacity-50"
           >
-            refresh
-          </span>
-          <span>{loading ? 'Refreshing...' : 'Refresh ledger'}</span>
-        </button>
+            <span
+              className={`material-symbols-outlined text-base ${loading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            >
+              refresh
+            </span>
+            <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-xs font-semibold hover:bg-light-surface-container-low transition-colors"
+          >
+            <span className="material-symbols-outlined text-base" aria-hidden="true">
+              print
+            </span>
+            <span>Print</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const periodLabel =
+                selectedMonth === 'all'
+                  ? 'Last 6 months'
+                  : reportData.monthlySeries.find((m) => m.monthKey === selectedMonth)?.month ||
+                    selectedMonth;
+              const seriesForPdf =
+                selectedMonth === 'all'
+                  ? reportData.monthlySeries
+                  : reportData.monthlySeries.filter((m) => m.monthKey === selectedMonth);
+              exportMonthlyLedgerPdf({
+                shop: activeShop,
+                periodLabel,
+                totalRevenue: reportData.totalRevenue,
+                totalCollected: reportData.totalCollected,
+                totalOutstanding: reportData.totalOutstanding,
+                totalOrders: reportData.totalOrders,
+                collectionRate: reportData.collectionRate,
+                deliveredCount: deliveries.filter((d) => d.status === 'delivered').length,
+                pendingCount: deliveries.filter((d) => d.status === 'pending').length,
+                monthlySeries: seriesForPdf,
+                customerBreakdown: reportData.customerBreakdown,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 min-h-10 px-4 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-xs font-semibold hover:opacity-90 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-base" aria-hidden="true">
+              picture_as_pdf
+            </span>
+            <span>Export PDF</span>
+          </button>
+        </div>
       </div>
 
       {/* 4 Summary KPI Cards */}
@@ -538,6 +586,7 @@ export function ReportsView({ onNavigate }: ReportsViewProps) {
                   <th className="py-2.5 px-4 font-semibold text-right">Collected</th>
                   <th className="py-2.5 px-4 font-semibold text-right">Current Due</th>
                   <th className="py-2.5 px-4 font-semibold">Status</th>
+                  <th className="py-2.5 px-4 font-semibold text-right print:hidden">Khata PDF</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-surface-container">
@@ -565,6 +614,33 @@ export function ReportsView({ onNavigate }: ReportsViewProps) {
                     </td>
                     <td className="py-3 px-4 text-xs text-light-on-surface-variant">
                       {customer.statusText}
+                    </td>
+                    <td
+                      className="py-3 px-4 text-right print:hidden"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetCustomer: Customer = customer;
+                          exportCustomerKhataPdf({
+                            shop: activeShop,
+                            customer: targetCustomer,
+                            timeline: timelines[targetCustomer.id] || [],
+                            pendingDeliveries: deliveries.filter(
+                              (d) =>
+                                d.customerId === targetCustomer.id && d.status === 'pending',
+                            ),
+                          });
+                        }}
+                        aria-label={`Export ${customer.name} khata PDF`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-surface-container-low border border-light-outline-variant text-light-primary font-label text-xs font-semibold hover:bg-light-primary-container transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                          download
+                        </span>
+                        <span>PDF</span>
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -14,7 +14,7 @@ interface DraftOrderViewProps {
 }
 
 export function DraftOrderView({ onNavigate }: DraftOrderViewProps) {
-  const { customers, draftOrder, confirmDraftOrder } = useKhata();
+  const { activeShop, priceList, customers, draftOrder, confirmDraftOrder } = useKhata();
 
   const fallbackCustomer =
     customers.find((c) => c.id === draftOrder?.customerId) ||
@@ -81,7 +81,16 @@ export function DraftOrderView({ onNavigate }: DraftOrderViewProps) {
         if (it.id !== id) return it;
         const next = { ...it, ...patch };
         if (typeof patch.name === 'string') {
-          const matched = matchCatalogRate(patch.name);
+          const norm = patch.name.trim().toLowerCase();
+          const customMatch = priceList.find((p) => {
+            const pNorm = p.name.trim().toLowerCase();
+            return pNorm === norm || (norm && (norm.includes(pNorm) || pNorm.includes(norm)));
+          });
+          const matched = customMatch
+            ? { rate: customMatch.rate, unit: customMatch.unit }
+            : activeShop.isDemo
+              ? matchCatalogRate(patch.name)
+              : null;
           if (matched && (it.rate === 0 || it.rateMatched)) {
             next.rate = matched.rate;
             next.unit = matched.unit;

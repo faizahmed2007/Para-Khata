@@ -1,9 +1,13 @@
 import { auth } from './firebase';
 
+export interface ApiError extends Error {
+  requestId?: string;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('Please sign in with Google to use Maa Tara Stores features.');
+    throw new Error('Please sign in with Google to continue.');
   }
 
   const token = await currentUser.getIdToken();
@@ -18,9 +22,17 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
   });
 
-  const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
+  const payload = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    requestId?: string;
+  } & T;
+
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status})`);
+    const err = new Error(payload.error || `Request failed (${response.status})`) as ApiError;
+    if (payload.requestId) {
+      err.requestId = payload.requestId;
+    }
+    throw err;
   }
   return payload;
 }

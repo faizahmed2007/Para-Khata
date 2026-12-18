@@ -1,4 +1,8 @@
-import { Geniffy, GeniffyError, type Memory, type Source } from 'geniffy';
+import { Geniffy, GeniffyError, NotFoundError, type Memory, type Source } from 'geniffy';
+
+export interface ErrorWithRequestId extends Error {
+  requestId?: string;
+}
 
 let sharedClient: Geniffy | null = null;
 
@@ -14,7 +18,7 @@ function getClient(): Geniffy {
   return sharedClient;
 }
 
-function sanitizeId(raw: string): string {
+export function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._@+\-]/g, '_').slice(0, 100);
 }
 
@@ -22,16 +26,21 @@ function customerProjectLabel(customerId: string): string {
   return `cust_${sanitizeId(customerId)}`;
 }
 
-function logGeniffyError(action: string, error: unknown): never {
+function logGeniffyError(action: string, error: unknown, requestId?: string): never {
   if (error instanceof GeniffyError) {
+    const effectiveReqId = error.requestId || requestId || 'none';
     console.error(
-      `[Geniffy] ${action} failed (status=${error.status ?? 'unknown'}, code=${error.code ?? 'unknown'}, requestId=${error.requestId ?? 'none'}): ${error.message}`,
+      `[Geniffy] ${action} failed (status=${error.status ?? 'unknown'}, code=${error.code ?? 'unknown'}, requestId=${effectiveReqId}): ${error.message}`,
     );
-  } else {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.error(`[Geniffy] ${action} failed: ${msg}`);
+    const wrapped = error as ErrorWithRequestId;
+    wrapped.requestId = effectiveReqId;
+    throw wrapped;
   }
-  throw error instanceof Error ? error : new Error(String(error));
+  const msg = error instanceof Error ? error.message : String(error);
+  console.error(`[Geniffy] ${action} failed (requestId=${requestId ?? 'none'}): ${msg}`);
+  const err: ErrorWithRequestId = error instanceof Error ? error : new Error(msg);
+  if (requestId) err.requestId = requestId;
+  throw err;
 }
 
 /**
@@ -43,6 +52,42 @@ export function spaceFor(shopId: string): Geniffy {
     throw new Error('Verified shopId is required for Geniffy space.');
   }
   return getClient().space(`shop_${sanitizeId(shopId)}`);
+}
+
+/**
+ * Initializes an empty Geniffy space for a newly created shop (timezone Asia/Kolkata).
+ */
+export async function initShopSpace(shopId: string, requestId?: string): Promise<void> {
+  const mem = spaceFor(shopId);
+  try {
+    await mem.setTimezone('Asia/Kolkata', { dateOrder: 'DMY' });
+  } catch (error) {
+    logGeniffyError(`initShopSpace(${shopId})`, error, requestId);
+  }
+}
+
+/**
+ * Forgets the entire Geniffy space `shop_${shopId}`.
+ * Idempotent: if the space does not exist yet (NotFoundError), resolves cleanly.
+ * If Geniffy returns any real failure, logs requestId and throws so the caller keeps Firestore intact.
+ */
+export async function resetShop(shopId: string, requestId?: string): Promise<{ forgotten: boolean }> {
+  if (!shopId || !shopId.trim()) {
+    throw new Error('Verified shopId is required to reset shop memory.');
+  }
+  const spaceName = `shop_${sanitizeId(shopId)}`;
+  try {
+    await getClient().forgetSpace(spaceName);
+    return { forgotten: true };
+  } catch (error) {
+    if (error instanceof NotFoundError || (error instanceof GeniffyError && error.status === 404)) {
+      console.info(
+        `[Geniffy] resetShop(${spaceName}) space already absent (idempotent, requestId=${requestId ?? 'none'})`,
+      );
+      return { forgotten: false };
+    }
+    logGeniffyError(`resetShop(${spaceName})`, error, requestId);
+  }
 }
 
 /**

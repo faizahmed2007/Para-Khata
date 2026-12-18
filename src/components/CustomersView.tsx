@@ -10,7 +10,7 @@ interface CustomersViewProps {
 }
 
 export function CustomersView({ onNavigate }: CustomersViewProps) {
-  const { customers, cloudLoading, resetDemoData } = useKhata();
+  const { customers } = useKhata();
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
 
@@ -63,17 +63,6 @@ export function CustomersView({ onNavigate }: CustomersViewProps) {
           <span className="font-label text-xs font-semibold text-light-on-surface-variant">
             Sorted by highest due first
           </span>
-          <button
-            type="button"
-            disabled={cloudLoading}
-            onClick={resetDemoData}
-            className="sm:hidden inline-flex items-center gap-1 font-label text-xs font-semibold text-light-primary hover:underline disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm" aria-hidden="true">
-              restart_alt
-            </span>
-            <span>Reset demo data</span>
-          </button>
         </div>
       </div>
 
@@ -93,20 +82,10 @@ export function CustomersView({ onNavigate }: CustomersViewProps) {
                 if (query) setSearch('');
                 else setAddOpen(true);
               }}
-              className="min-h-11 px-4 py-2 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-primary font-label text-sm font-semibold"
+              className="min-h-11 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-sm font-semibold"
             >
               {query ? 'Clear search' : '+ Add first customer'}
             </button>
-            {!query && (
-              <button
-                type="button"
-                disabled={cloudLoading}
-                onClick={resetDemoData}
-                className="min-h-11 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-sm font-semibold"
-              >
-                Reset demo data
-              </button>
-            )}
           </div>
         </div>
       ) : (

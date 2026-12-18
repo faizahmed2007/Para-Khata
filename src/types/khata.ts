@@ -4,7 +4,12 @@ export type AppRoute =
   | { name: 'draft-order' }
   | { name: 'customers' }
   | { name: 'customer-detail'; customerId: string }
-  | { name: 'reports' };
+  | { name: 'reports' }
+  | { name: 'settings' };
+
+export type ShopType = 'Kirana' | 'Wholesaler' | 'Home kitchen' | 'Other';
+
+export type ReminderLang = 'en' | 'bn' | 'hi';
 
 export interface ShopInfo {
   shopKey: string;
@@ -13,12 +18,20 @@ export interface ShopInfo {
   locality: string;
   ownerName: string;
   phone: string;
+  shopType: ShopType;
+  preferredLanguage: ReminderLang;
+  isDemo?: boolean;
   isDefault?: boolean;
 }
 
-export type TimelineEntryType = 'order' | 'order_due' | 'promise' | 'payment' | 'reminder';
+export interface PriceListItem {
+  id: string;
+  name: string;
+  unit: OrderUnit;
+  rate: number;
+}
 
-export type ReminderLang = 'en' | 'bn' | 'hi';
+export type TimelineEntryType = 'order' | 'order_due' | 'promise' | 'payment' | 'reminder';
 
 export interface Customer {
   id: string;

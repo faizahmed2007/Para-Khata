@@ -21,6 +21,11 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "activeShopId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
         "seeded": {
           "type": "boolean"
         },
@@ -262,6 +267,19 @@
           "minLength": 0,
           "maxLength": 24
         },
+        "shopType": {
+          "type": "string",
+          "enum": ["Kirana", "Wholesaler", "Home kitchen", "Other"],
+          "maxLength": 24
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "maxLength": 8
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -272,6 +290,41 @@
         }
       },
       "required": ["ownerId", "shopKey", "shopName", "locality", "ownerName", "phone", "createdAt", "updatedAt"]
+    },
+    "PriceListItem": {
+      "title": "PriceListItem",
+      "description": "Shop-specific product rate card entry used for deterministic order pricing.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "L", "g", "500 g", "pkt", "pc"],
+          "maxLength": 12
+        },
+        "rate": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "unit", "rate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -306,6 +359,10 @@
     "/users/{userId}/shops/{shopKey}/customers/{customerId}/timeline/{entryId}": {
       "schema": { "$ref": "#/entities/TimelineEntry" },
       "description": "Chronological khata entries inside a registered shop"
+    },
+    "/users/{userId}/shops/{shopKey}/priceList/{itemId}": {
+      "schema": { "$ref": "#/entities/PriceListItem" },
+      "description": "Shop-specific product rate card items"
     }
   }
 }

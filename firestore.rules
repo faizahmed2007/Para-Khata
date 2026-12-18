@@ -38,7 +38,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['ownerId', 'shopName', 'locality', 'seeded', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'shopName', 'locality', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'shopName', 'locality', 'activeShopId', 'seeded', 'createdAt', 'updatedAt'])
         && data.ownerId is string
         && isValidId(data.ownerId)
         && data.ownerId == userId
@@ -48,6 +48,7 @@ service cloud.firestore {
         && data.locality is string
         && data.locality.size() >= 1
         && data.locality.size() <= 80
+        && (!('activeShopId' in data) || (data.activeShopId is string && data.activeShopId.size() <= 128))
         && data.seeded is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -153,7 +154,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'seeded', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'activeShopId', 'seeded', 'updatedAt']);
       allow delete: if false;
 
       match /customers/{customerId} {
@@ -233,7 +234,7 @@ service cloud.firestore {
 
       function isValidShop(data, userId, shopKey) {
         return data.keys().hasAll(['ownerId', 'shopKey', 'shopName', 'locality', 'ownerName', 'phone', 'createdAt', 'updatedAt'])
-          && data.keys().hasOnly(['ownerId', 'shopKey', 'shopName', 'locality', 'ownerName', 'phone', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['ownerId', 'shopKey', 'shopName', 'locality', 'ownerName', 'phone', 'shopType', 'preferredLanguage', 'isDemo', 'createdAt', 'updatedAt'])
           && data.ownerId is string
           && isValidId(data.ownerId)
           && data.ownerId == userId
@@ -251,6 +252,27 @@ service cloud.firestore {
           && data.ownerName.size() <= 80
           && data.phone is string
           && data.phone.size() <= 24
+          && (!('shopType' in data) || (data.shopType is string && data.shopType in ['Kirana', 'Wholesaler', 'Home kitchen', 'Other']))
+          && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage in ['en', 'bn', 'hi']))
+          && (!('isDemo' in data) || data.isDemo is bool)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidPriceListItem(data, userId) {
+        return data.keys().hasAll(['ownerId', 'name', 'unit', 'rate', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['ownerId', 'name', 'unit', 'rate', 'createdAt', 'updatedAt'])
+          && data.ownerId is string
+          && isValidId(data.ownerId)
+          && data.ownerId == userId
+          && data.name is string
+          && data.name.size() >= 1
+          && data.name.size() <= 80
+          && data.unit is string
+          && data.unit in ['kg', 'L', 'g', '500 g', 'pkt', 'pc']
+          && data.rate is number
+          && data.rate >= 0
+          && data.rate <= 1000000
           && data.createdAt is timestamp
           && data.updatedAt is timestamp;
       }
@@ -272,7 +294,7 @@ service cloud.firestore {
           && incoming().shopKey == existing().shopKey
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'ownerName', 'phone', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'locality', 'ownerName', 'phone', 'shopType', 'preferredLanguage', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId)
           && isValidId(userId)
           && isValidId(shopKey)
@@ -358,6 +380,33 @@ service cloud.firestore {
             && isValidId(userId)
             && isValidId(shopKey)
             && isValidId(deliveryId)
+            && existing().ownerId == request.auth.uid;
+        }
+
+        match /priceList/{itemId} {
+          allow get: if isUserOwner(userId) && isValidId(userId) && isValidId(shopKey) && isValidId(itemId);
+          allow list: if isUserOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(itemId)
+            && isValidPriceListItem(incoming(), userId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/shops/$(shopKey));
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(itemId)
+            && isValidPriceListItem(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'rate', 'updatedAt']);
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(shopKey)
+            && isValidId(itemId)
             && existing().ownerId == request.auth.uid;
         }
       }

@@ -29,18 +29,15 @@ export function AppShell({
     activeShop,
     activeShopKey,
     switchShop,
-    cloudLoading,
     authError,
     syncError,
     clearSyncError,
     signInWithGoogle,
     signOutGoogle,
-    resetDemoData,
   } = useKhata();
 
   const [shopMenuOpen, setShopMenuOpen] = useState(false);
   const [registerShopOpen, setRegisterShopOpen] = useState(false);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const activeTab =
     route.name === 'today'
@@ -49,16 +46,9 @@ export function AppShell({
         ? 'new-message'
         : route.name === 'reports'
           ? 'reports'
-          : 'customers';
-
-  const handleConfirmReset = async () => {
-    try {
-      await resetDemoData();
-      onNavigate({ name: 'today' });
-    } finally {
-      setResetConfirmOpen(false);
-    }
-  };
+          : route.name === 'settings'
+            ? 'settings'
+            : 'customers';
 
   return (
     <div className="min-h-screen w-full bg-light-surface text-light-on-surface font-body">
@@ -86,7 +76,7 @@ export function AppShell({
               </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-2 shrink-0" aria-label="Desktop navigation">
+            <nav className="hidden md:flex items-center gap-2 shrink-0 print:hidden" aria-label="Desktop navigation">
               <button
                 type="button"
                 onClick={() => onNavigate({ name: 'today' })}
@@ -115,6 +105,17 @@ export function AppShell({
               >
                 Reports
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigate({ name: 'settings' })}
+                className={`px-3 py-2 rounded text-sm font-label font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'settings'
+                    ? 'bg-light-on-primary text-light-primary'
+                    : 'text-light-primary-container hover:bg-light-on-primary-container'
+                }`}
+              >
+                Settings
+              </button>
             </nav>
           </header>
         ) : (
@@ -133,7 +134,7 @@ export function AppShell({
               </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-1" aria-label="Desktop navigation">
+            <nav className="hidden md:flex items-center gap-1 print:hidden" aria-label="Desktop navigation">
               <button
                 type="button"
                 onClick={() => onNavigate({ name: 'today' })}
@@ -178,15 +179,26 @@ export function AppShell({
               >
                 Reports
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigate({ name: 'settings' })}
+                className={`px-3 py-2 rounded text-sm font-label font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'settings'
+                    ? 'bg-light-on-primary text-light-primary'
+                    : 'text-light-primary-container hover:bg-light-on-primary-container'
+                }`}
+              >
+                Settings
+              </button>
             </nav>
 
-            <div className="relative flex items-center gap-1.5 shrink-0">
+            <div className="relative flex items-center gap-1.5 shrink-0 print:hidden">
               <button
                 type="button"
                 onClick={() => setShopMenuOpen((v) => !v)}
                 aria-expanded={shopMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-1 min-h-9 px-2.5 py-1 rounded-full bg-light-on-primary-container text-light-primary-container hover:bg-light-on-primary/20 font-label text-xs font-semibold max-w-[155px] sm:max-w-[200px] transition-colors"
+                className="inline-flex items-center gap-1 min-h-9 px-2.5 py-1 rounded-full bg-light-on-primary-container text-light-primary-container hover:bg-light-on-primary/20 font-label text-xs font-semibold max-w-[140px] sm:max-w-[190px] transition-colors"
               >
                 <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                   storefront
@@ -194,6 +206,18 @@ export function AppShell({
                 <span className="truncate">{activeShop.shopName}</span>
                 <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                   expand_more
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate({ name: 'settings' })}
+                title="Shop settings & Danger zone"
+                aria-label="Settings"
+                className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-on-primary/15 text-light-on-primary hover:bg-light-on-primary/25 transition-colors"
+              >
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  settings
                 </span>
               </button>
 
@@ -212,7 +236,7 @@ export function AppShell({
                 </button>
               )}
 
-              {/* Shop Switcher & Register Shop Dropdown */}
+              {/* Shop Switcher & Settings Dropdown */}
               {shopMenuOpen && (
                 <>
                   <div
@@ -238,8 +262,8 @@ export function AppShell({
                             key={shop.shopKey}
                             type="button"
                             role="menuitem"
-                            onClick={() => {
-                              switchShop(shop.shopKey);
+                            onClick={async () => {
+                              await switchShop(shop.shopKey);
                               setShopMenuOpen(false);
                               onNavigate({ name: 'today' });
                             }}
@@ -289,17 +313,16 @@ export function AppShell({
                       <button
                         type="button"
                         role="menuitem"
-                        disabled={cloudLoading}
                         onClick={() => {
                           setShopMenuOpen(false);
-                          setResetConfirmOpen(true);
+                          onNavigate({ name: 'settings' });
                         }}
-                        className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2 text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-xs font-semibold transition-colors disabled:opacity-50"
+                        className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2 text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-xs font-semibold transition-colors"
                       >
                         <span className="material-symbols-outlined text-base" aria-hidden="true">
-                          restart_alt
+                          settings
                         </span>
-                        <span>Reset demo data</span>
+                        <span>Settings &amp; Danger Zone</span>
                       </button>
                     </div>
                   </div>
@@ -307,6 +330,31 @@ export function AppShell({
               )}
             </div>
           </header>
+        )}
+
+        {/* Test data only banner for demo shops */}
+        {activeShop.isDemo && (
+          <div
+            role="status"
+            className="mx-4 md:mx-6 mt-3 px-4 py-2 rounded-xl bg-due-container border border-due/40 text-on-due-container flex items-center justify-between gap-3 text-xs sm:text-sm print:hidden"
+          >
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-base text-due shrink-0" aria-hidden="true">
+                science
+              </span>
+              <span className="font-semibold">Test data only</span>
+              <span className="hidden sm:inline text-on-due-container/85">
+                — Demo shop with sample customers &amp; rates. Use Settings to delete and start fresh.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate({ name: 'settings' })}
+              className="font-label text-xs font-semibold underline shrink-0"
+            >
+              Settings
+            </button>
+          </div>
         )}
 
         {authError && (
@@ -340,7 +388,7 @@ export function AppShell({
         {/* Bottom Navigation (Mobile Stitch Shell — 4 tabs) */}
         <nav
           aria-label="Main navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-4"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-4 print:hidden"
         >
           <button
             type="button"
@@ -434,47 +482,6 @@ export function AppShell({
         onClose={() => setRegisterShopOpen(false)}
         onCreated={() => onNavigate({ name: 'today' })}
       />
-
-      {/* Reset Demo Data Confirmation Dialog */}
-      {resetConfirmOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="reset-demo-title"
-        >
-          <div
-            className="absolute inset-0"
-            onClick={() => setResetConfirmOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="relative w-full max-w-sm rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant p-6 text-light-on-surface shadow-xl">
-            <h2 id="reset-demo-title" className="font-title text-[18px] font-semibold mb-2">
-              Reset Maa Tara Stores demo data?
-            </h2>
-            <p className="font-body text-sm text-light-on-surface-variant mb-6">
-              This will switch to Maa Tara Stores, restore Rina Das and Sourav Sen with ₹0 settled balances, and clear saved demo customer memories.
-            </p>
-            <div className="flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setResetConfirmOpen(false)}
-                className="min-h-11 px-4 rounded bg-light-surface-container-low text-light-on-surface font-label text-sm font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={cloudLoading}
-                onClick={handleConfirmReset}
-                className="min-h-11 px-4 rounded bg-light-primary text-light-on-primary font-label text-sm font-semibold hover:opacity-90 disabled:opacity-60"
-              >
-                {cloudLoading ? 'Resetting...' : 'Reset demo data'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

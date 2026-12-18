@@ -34,7 +34,8 @@ Every `geniffy` SDK call lives strictly inside **`server/memory.ts`** on the Nod
   - `POST /api/reminder` -> drafts WhatsApp reminder text via Gemini (never sends automatically).
   - `POST /api/transcribe` -> transcribes recorded/uploaded voice notes via Gemini.
 - **`src/` (React + TypeScript)** — Stitch-aligned mobile & desktop UI:
-  - `src/context/KhataContext.tsx`, `src/lib/api.ts`, `src/lib/firebase.ts`, `src/data/seedData.ts`, `src/components/*`.
+  - `src/context/KhataContext.tsx`, `src/lib/api.ts`, `src/lib/firebase.ts`, `src/data/seedData.ts`, `src/types/khata.ts`
+  - `src/components/AppShell.tsx`, `TodayView.tsx`, `NewMessageView.tsx`, `DraftOrderView.tsx`, `CustomersView.tsx`, `CustomerDetailView.tsx`, `ReminderSheet.tsx`, `ReportsView.tsx`, `AddCustomerModal.tsx`, `RegisterShopModal.tsx`, `ErrorBoundary.tsx`
 - **`scripts/acceptance-test.ts`** — End-to-end 5-step acceptance test validating Rina Das / Sourav Sen pricing, Geniffy `sources.wait`, `"same as last time, plus 2 kg atta"` recall, customer isolation, and `forget`.
 
 ---

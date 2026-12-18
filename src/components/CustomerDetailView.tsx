@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useKhata } from '../context/KhataContext';
 import { formatINR, getTodayIso } from '../data/seedData';
+import { exportCustomerKhataPdf } from '../lib/pdfExport';
 import { AppRoute, Customer, ReminderLang, TimelineEntry } from '../types/khata';
 import { AppShell } from './AppShell';
 
@@ -18,6 +19,7 @@ export function CustomerDetailView({
   const {
     activeShop,
     customers,
+    deliveries,
     timelines,
     memoryContexts,
     loadCustomerDetails,
@@ -253,6 +255,39 @@ export function CustomerDetailView({
               add_comment
             </span>
             <span>New order</span>
+          </button>
+        </div>
+
+        {/* Export Khata PDF & Print Row */}
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-light-surface-container print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 min-h-10 px-3 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-xs font-semibold hover:bg-light-surface-container transition-colors"
+          >
+            <span className="material-symbols-outlined text-base" aria-hidden="true">
+              print
+            </span>
+            <span>Print khata</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              exportCustomerKhataPdf({
+                shop: activeShop,
+                customer,
+                timeline: entries,
+                pendingDeliveries: deliveries.filter(
+                  (d) => d.customerId === customer.id && d.status === 'pending',
+                ),
+              })
+            }
+            className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded bg-light-surface-container-lowest border border-light-primary text-light-primary font-label text-xs font-semibold hover:bg-light-primary-container transition-colors"
+          >
+            <span className="material-symbols-outlined text-base" aria-hidden="true">
+              picture_as_pdf
+            </span>
+            <span>Export Khata PDF</span>
           </button>
         </div>
       </section>

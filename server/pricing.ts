@@ -87,9 +87,50 @@ export interface PricedOrderItem {
 
 const VALID_UNITS = new Set(['kg', '500 g', 'g', 'L', 'pkt', 'pc']);
 
-export function findPriceListMatch(itemName: string): PriceListItem | null {
+export interface CustomPriceEntry {
+  id: string;
+  name: string;
+  unit: PricedOrderItem['unit'];
+  rate: number;
+}
+
+export function findPriceListMatch(
+  itemName: string,
+  customPriceList?: CustomPriceEntry[],
+): { canonicalName: string; unit: PricedOrderItem['unit']; rate: number } | null {
   const normalized = itemName.trim().toLowerCase();
   if (!normalized) return null;
+
+  if (customPriceList) {
+    for (const entry of customPriceList) {
+      if (entry.name.trim().toLowerCase() === normalized) {
+        return { canonicalName: entry.name, unit: entry.unit, rate: entry.rate };
+      }
+    }
+    for (const entry of customPriceList) {
+      const n = entry.name.trim().toLowerCase();
+      if (n && (normalized.includes(n) || n.includes(normalized))) {
+        return { canonicalName: entry.name, unit: entry.unit, rate: entry.rate };
+      }
+    }
+    // Also check known multilingual aliases if the custom shop includes that canonical item name
+    for (const known of MAA_TARA_PRICE_LIST) {
+      const customMatch = customPriceList.find(
+        (c) => c.name.trim().toLowerCase() === known.canonicalName.toLowerCase(),
+      );
+      if (
+        customMatch &&
+        known.aliases.some((alias) => normalized.includes(alias) || alias.includes(normalized))
+      ) {
+        return {
+          canonicalName: customMatch.name,
+          unit: customMatch.unit,
+          rate: customMatch.rate,
+        };
+      }
+    }
+    return null;
+  }
 
   for (const entry of MAA_TARA_PRICE_LIST) {
     if (entry.canonicalName.toLowerCase() === normalized) {
@@ -137,11 +178,13 @@ export function normalizeQuantityAndUnit(
 }
 
 /**
- * Applies Maa Tara Stores rates and computes all line amounts, orderTotal, and totalOutstanding in code.
+ * Applies rates from the shop's price list (or Maa Tara default when customPriceList is omitted)
+ * and computes all line amounts, orderTotal, and totalOutstanding in code.
  */
 export function priceOrderItems(
   rawItems: RawParsedOrderItem[],
   previousDue: number,
+  customPriceList?: CustomPriceEntry[],
 ): {
   items: PricedOrderItem[];
   orderTotal: number;
@@ -149,7 +192,7 @@ export function priceOrderItems(
   totalOutstanding: number;
 } {
   const items: PricedOrderItem[] = rawItems.map((raw) => {
-    const matched = findPriceListMatch(raw.name);
+    const matched = findPriceListMatch(raw.name, customPriceList);
     const norm = normalizeQuantityAndUnit(raw.qty, raw.unit);
     const finalName = matched ? matched.canonicalName : raw.name.trim();
     const finalUnit = matched ? matched.unit : norm.unit;

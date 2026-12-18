@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useKhata } from '../context/KhataContext';
-import { formatINR } from '../data/seedData';
+import { formatINR, langDisplayName } from '../data/seedData';
 import { apiFetch } from '../lib/api';
 import { Customer, ReminderLang } from '../types/khata';
 
@@ -10,13 +10,17 @@ interface ReminderSheetProps {
 }
 
 export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
-  const { activeShop, logReminderSent } = useKhata();
+  const { activeShop, customers, logReminderSent, updatePreferredLanguage } = useKhata();
+  const liveCustomer = customer
+    ? customers.find((c) => c.id === customer.id) || customer
+    : null;
   const [lang, setLang] = useState<ReminderLang>('en');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
+  const [savingDefault, setSavingDefault] = useState(false);
 
   const fetchGeminiDraft = useCallback(
     async (targetCustomer: Customer, targetLang: ReminderLang) => {
@@ -53,11 +57,20 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
     }
   }, [customer, fetchGeminiDraft]);
 
-  if (!customer) return null;
+  if (!liveCustomer) return null;
 
   const handleLangChange = (nextLang: ReminderLang) => {
     setLang(nextLang);
-    fetchGeminiDraft(customer, nextLang);
+    fetchGeminiDraft(liveCustomer, nextLang);
+  };
+
+  const handleSavePreferredLanguage = async () => {
+    setSavingDefault(true);
+    try {
+      await updatePreferredLanguage(liveCustomer.id, lang);
+    } finally {
+      setSavingDefault(false);
+    }
   };
 
   const handleCopy = () => {
@@ -68,11 +81,11 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const cleanDigits = customer.phone.replace(/\D/g, '');
+  const cleanDigits = liveCustomer.phone.replace(/\D/g, '');
   const waHref = `https://wa.me/${cleanDigits || '91'}?text=${encodeURIComponent(message)}`;
 
   const handleOpenWhatsApp = async () => {
-    await logReminderSent(customer.id, lang);
+    await logReminderSent(liveCustomer.id, lang);
     setSentNotice(true);
     setTimeout(() => {
       onClose();
@@ -103,11 +116,11 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
               {activeShop.shopName} · Collections
             </p>
             <p className="font-title text-[18px] font-semibold text-light-on-surface">
-              {customer.name}
+              {liveCustomer.name}
             </p>
           </div>
           <span className="font-headline text-[20px] font-semibold text-due tabular-nums">
-            {formatINR(customer.balanceDue)}
+            {formatINR(liveCustomer.balanceDue)}
           </span>
         </div>
 
@@ -125,7 +138,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
                 Send reminder
               </h2>
               <p className="font-body text-sm text-due tabular-nums">
-                {customer.name} · {formatINR(customer.balanceDue)} ({customer.statusText})
+                {liveCustomer.name} · {formatINR(liveCustomer.balanceDue)} ({liveCustomer.statusText})
               </p>
             </div>
             <button
@@ -142,9 +155,27 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
 
           {/* Language Toggle: English, বাংলা, हिन्दी */}
           <div className="flex flex-col gap-1">
-            <span className="font-label text-[13px] font-semibold text-light-on-surface">
-              Language
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label text-[13px] font-semibold text-light-on-surface">
+                Language
+              </span>
+              {lang === liveCustomer.preferredLanguage ? (
+                <span className="font-label text-[11px] font-semibold text-paid">
+                  Saved preference for {liveCustomer.name}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingDefault}
+                  onClick={handleSavePreferredLanguage}
+                  className="font-label text-xs font-semibold text-light-primary hover:underline disabled:opacity-50"
+                >
+                  {savingDefault
+                    ? 'Saving...'
+                    : `Save ${langDisplayName(lang)} as default`}
+                </button>
+              )}
+            </div>
             <div
               role="tablist"
               aria-label="Reminder language"
@@ -197,7 +228,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
               <span>{draftError}</span>
               <button
                 type="button"
-                onClick={() => fetchGeminiDraft(customer, lang)}
+                onClick={() => fetchGeminiDraft(liveCustomer, lang)}
                 className="font-label font-semibold underline shrink-0"
               >
                 Retry
@@ -229,7 +260,7 @@ export function ReminderSheet({ customer, onClose }: ReminderSheetProps) {
               <span className="material-symbols-outlined text-base" aria-hidden="true">
                 check_circle
               </span>
-              <span>Reminder logged in {customer.name}&apos;s khata</span>
+              <span>Reminder logged in {liveCustomer.name}&apos;s khata</span>
             </div>
           )}
 

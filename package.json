@@ -22,6 +22,8 @@
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "geniffy": "^0.8.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",

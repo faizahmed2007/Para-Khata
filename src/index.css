@@ -92,3 +92,11 @@
 .font-devanagari {
   font-family: "Noto Sans Devanagari", sans-serif;
 }
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

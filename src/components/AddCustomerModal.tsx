@@ -10,11 +10,12 @@ interface AddCustomerModalProps {
 
 export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalProps) {
   const { activeShop, addCustomer } = useKhata();
+  const defaultLang = activeShop.preferredLanguage || 'bn';
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [lane, setLane] = useState('');
   const [deliveryPreference, setDeliveryPreference] = useState('Evening 6 PM');
-  const [preferredLanguage, setPreferredLanguage] = useState<ReminderLang>('bn');
+  const [preferredLanguage, setPreferredLanguage] = useState<ReminderLang>(defaultLang);
   const [saving, setSaving] = useState(false);
 
   if (!open) return null;
@@ -27,7 +28,7 @@ export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalP
       const created = await addCustomer({
         name,
         phone: phone.trim() || '+91 90000 00000',
-        lane: lane.trim() || 'Ballygunge',
+        lane: lane.trim() || activeShop.locality || 'Local',
         deliveryPreference,
         preferredLanguage,
       });
@@ -35,7 +36,7 @@ export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalP
       setPhone('');
       setLane('');
       setDeliveryPreference('Evening 6 PM');
-      setPreferredLanguage('bn');
+      setPreferredLanguage(defaultLang);
       onCreated?.(created);
       onClose();
     } finally {
@@ -153,7 +154,11 @@ export function AddCustomerModal({ open, onClose, onCreated }: AddCustomerModalP
           </label>
         </div>
 
-        <footer className="flex items-center justify-end gap-3 pt-2">
+        <p className="font-body text-xs text-light-on-surface-variant">
+          Use test names and fake phone numbers.
+        </p>
+
+        <footer className="flex items-center justify-end gap-3 pt-1">
           <button
             type="button"
             onClick={onClose}

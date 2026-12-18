@@ -3,6 +3,7 @@ import { useKhata } from '../context/KhataContext';
 import { formatINR, formatShortDateLabel, getTodayHeaderDate, getTodayIso } from '../data/seedData';
 import { AppRoute, Customer, Delivery } from '../types/khata';
 import { AppShell } from './AppShell';
+import { BulkReminderModal } from './BulkReminderModal';
 
 interface TodayViewProps {
   onNavigate: (route: AppRoute) => void;
@@ -19,6 +20,7 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
   const [editDate, setEditDate] = useState(todayIso);
   const [editSlot, setEditSlot] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [bulkRemindOpen, setBulkRemindOpen] = useState(false);
 
   // Deliveries dated today or overdue
   const todayOrOverdueDeliveries = deliveries
@@ -35,6 +37,10 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
   // Collections due or promised by today
   const collectionsDue = customers
     .filter((c) => c.balanceDue > 0 && (!c.promisedDate || c.promisedDate <= todayIso))
+    .sort((a, b) => b.balanceDue - a.balanceDue);
+
+  const allDueCustomers = customers
+    .filter((c) => c.balanceDue > 0)
     .sort((a, b) => b.balanceDue - a.balanceDue);
 
   const deferredPromisedCount = customers.filter(
@@ -124,20 +130,25 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
           {todayOrOverdueDeliveries.length === 0 ? (
             <div className="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-6 text-center flex flex-col items-center gap-3">
               <span
-                className="material-symbols-outlined text-3xl text-light-outline"
+                className="material-symbols-outlined text-3xl text-light-primary"
                 aria-hidden="true"
               >
-                local_shipping
+                {deliveries.length === 0 ? 'add_comment' : 'local_shipping'}
               </span>
               <p className="font-body text-sm text-light-on-surface-variant">
-                No deliveries scheduled for today or overdue.
+                {deliveries.length === 0
+                  ? 'No orders yet. Paste your first customer message.'
+                  : 'No deliveries scheduled for today or overdue.'}
               </p>
               <button
                 type="button"
                 onClick={() => onNavigate({ name: 'new-message' })}
-                className="min-h-11 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-sm font-semibold"
+                className="inline-flex items-center justify-center gap-2 min-h-12 px-5 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-sm font-semibold hover:bg-light-on-primary-container transition-colors"
               >
-                Draft order from message
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  add_comment
+                </span>
+                <span>New Message</span>
               </button>
             </div>
           ) : (
@@ -234,13 +245,30 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
 
         {/* Collections List */}
         <section aria-label="Collections due" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-headline text-[20px] leading-[26px] font-semibold text-light-on-surface">
-              Collections
-            </h2>
-            <span className="font-label text-xs font-semibold px-2.5 py-1 rounded-full bg-due-container text-on-due-container tabular-nums">
-              {collectionsDue.length} due
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="font-headline text-[20px] leading-[26px] font-semibold text-light-on-surface">
+                Collections
+              </h2>
+              <span className="font-label text-xs font-semibold px-2.5 py-1 rounded-full bg-due-container text-on-due-container tabular-nums">
+                {collectionsDue.length} due
+              </span>
+            </div>
+
+            {allDueCustomers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setBulkRemindOpen(true)}
+                className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-xs font-semibold hover:opacity-90 transition-opacity"
+              >
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  campaign
+                </span>
+                <span>
+                  Bulk remind overdue ({collectionsDue.length || allDueCustomers.length})
+                </span>
+              </button>
+            )}
           </div>
 
           {collectionsDue.length === 0 ? (
@@ -419,6 +447,12 @@ export function TodayView({ onNavigate, onRemind }: TodayViewProps) {
           </form>
         </div>
       )}
+      <BulkReminderModal
+        open={bulkRemindOpen}
+        overdueCustomers={collectionsDue}
+        allDueCustomers={allDueCustomers}
+        onClose={() => setBulkRemindOpen(false)}
+      />
     </AppShell>
   );
 }

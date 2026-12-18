@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { useKhata } from '../context/KhataContext';
-import { DEFAULT_SAMPLE_WHATSAPP, formatINR, getTodayIso } from '../data/seedData';
+import { DEFAULT_SAMPLE_WHATSAPP, formatINR, getTodayIso, langDisplayName } from '../data/seedData';
 import { apiFetch } from '../lib/api';
 import { AppRoute, DraftOrderItem, ParseOrderApiResponse } from '../types/khata';
 import { AddCustomerModal } from './AddCustomerModal';
@@ -13,8 +13,53 @@ interface NewMessageViewProps {
   onNavigate: (route: AppRoute) => void;
 }
 
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+
+function inferAudioMimeType(file: File): string {
+  if (file.type && file.type.startsWith('audio/')) {
+    return file.type;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  switch (ext) {
+    case 'wav':
+      return 'audio/wav';
+    case 'm4a':
+    case 'mp4':
+      return 'audio/mp4';
+    case 'ogg':
+    case 'opus':
+      return 'audio/ogg';
+    case 'webm':
+      return 'audio/webm';
+    case 'aac':
+      return 'audio/aac';
+    case 'flac':
+      return 'audio/flac';
+    default:
+      return 'audio/mp3';
+  }
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60)
+    .toString()
+    .padStart(2, '0');
+  const s = (sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
 export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessageViewProps) {
-  const { customers, setDraftOrder } = useKhata();
+  const { activeShop, customers, setDraftOrder } = useKhata();
 
   const defaultCustId =
     preselectedCustomerId ||
@@ -26,14 +71,18 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
   const [messageText, setMessageText] = useState(DEFAULT_SAMPLE_WHATSAPP);
   const [screenState, setScreenState] = useState<ScreenState>('filled');
   const [voiceTranscriptReady, setVoiceTranscriptReady] = useState(false);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState('');
   const [loadingLabel, setLoadingLabel] = useState('Recalling memory & reading order...');
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (preselectedCustomerId) {
@@ -45,24 +94,60 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
     }
   }, [preselectedCustomerId, selectedCustomerId, customers]);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+      }
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.onstop = null;
+        recorderRef.current.stop();
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (audioPreviewUrl) {
+        URL.revokeObjectURL(audioPreviewUrl);
+      }
+    };
+  }, [audioPreviewUrl]);
+
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
 
+  const clearAudioPreview = () => {
+    setVoiceTranscriptReady(false);
+    setAudioPreviewUrl(null);
+  };
+
   const transcribeAudioBlob = async (blob: Blob, mimeType: string) => {
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setErrorDetail('Audio file is larger than 10 MB. Please upload a shorter voice note.');
+      setScreenState('error');
+      return;
+    }
+
     setScreenState('loading');
     setLoadingLabel('Transcribing voice order in Bengali, Hindi, or English...');
     setVoiceTranscriptReady(false);
+    const nextPreviewUrl = URL.createObjectURL(blob);
+    setAudioPreviewUrl(nextPreviewUrl);
+
     try {
       const arrayBuf = await blob.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuf);
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      const audioBase64 = btoa(binary);
+      const audioBase64 = uint8ToBase64(new Uint8Array(arrayBuf));
 
       const data = await apiFetch<{ text: string }>('/api/transcribe', {
         method: 'POST',
-        body: JSON.stringify({ audioBase64, mimeType }),
+        body: JSON.stringify({
+          audioBase64,
+          mimeType,
+          languageHint: selectedCustomer?.preferredLanguage,
+        }),
       });
 
       setMessageText(data.text);
@@ -75,8 +160,17 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
     }
   };
 
+  const stopRecordingTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setRecordingSeconds(0);
+  };
+
   const handleToggleSpeak = async () => {
     if (isRecording && recorderRef.current) {
+      stopRecordingTimer();
       recorderRef.current.stop();
       setIsRecording(false);
       return;
@@ -92,6 +186,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
       const recorder = mimeType
         ? new MediaRecorder(stream, { mimeType })
@@ -102,7 +197,9 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
+        stopRecordingTimer();
         stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
         const finalMime = recorder.mimeType || 'audio/webm';
         const audioBlob = new Blob(chunksRef.current, { type: finalMime });
         if (audioBlob.size > 0) {
@@ -111,9 +208,14 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
       };
 
       recorderRef.current = recorder;
+      setRecordingSeconds(0);
       recorder.start();
       setIsRecording(true);
+      timerRef.current = window.setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
     } catch (err) {
+      stopRecordingTimer();
       const msg =
         err instanceof Error ? err.message : 'Microphone access was denied or unavailable.';
       setErrorDetail(msg);
@@ -125,7 +227,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    await transcribeAudioBlob(file, file.type || 'audio/mp3');
+    await transcribeAudioBlob(file, inferAudioMimeType(file));
   };
 
   const handleDraftOrder = async () => {
@@ -203,7 +305,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
   };
 
   const ctaDisabled =
-    screenState === 'loading' || !messageText.trim() || !selectedCustomer;
+    screenState === 'loading' || isRecording || !messageText.trim() || !selectedCustomer;
 
   return (
     <AppShell
@@ -213,18 +315,70 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
       subtitle="Paste or speak order"
     >
       <div className="max-w-2xl w-full mx-auto flex flex-col gap-4">
+        {/* Live Recording Banner */}
+        {isRecording && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="px-4 py-3 rounded bg-light-error-container border border-light-error text-light-on-error-container flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="material-symbols-outlined text-lg text-light-error animate-pulse shrink-0"
+                aria-hidden="true"
+              >
+                mic
+              </span>
+              <div className="min-w-0">
+                <p className="font-title text-sm font-semibold">
+                  Listening... ({formatDuration(recordingSeconds)})
+                </p>
+                <p className="font-body text-xs">
+                  Speak in Bengali, Hindi, or English, then tap Stop recording.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleSpeak}
+              className="min-h-10 px-3 rounded bg-light-error text-light-on-error font-label text-xs font-semibold shrink-0"
+            >
+              Stop &amp; transcribe
+            </button>
+          </div>
+        )}
+
         {/* Voice transcript review banner */}
         {voiceTranscriptReady && (
-          <div className="px-4 py-3 rounded bg-light-tertiary-container border border-light-tertiary text-light-on-tertiary-container flex items-start gap-2.5 text-sm">
-            <span className="material-symbols-outlined text-lg text-light-tertiary shrink-0 mt-0.5" aria-hidden="true">
-              graphic_eq
-            </span>
-            <div>
-              <p className="font-title font-semibold">Voice transcript ready</p>
-              <p className="font-body text-xs">
-                Review or edit the transcribed order below before tapping Draft order.
-              </p>
+          <div className="px-4 py-3 rounded bg-light-tertiary-container border border-light-tertiary text-light-on-tertiary-container flex flex-col gap-2.5 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <span className="material-symbols-outlined text-lg text-light-tertiary shrink-0 mt-0.5" aria-hidden="true">
+                  graphic_eq
+                </span>
+                <div>
+                  <p className="font-title font-semibold">Voice transcript ready</p>
+                  <p className="font-body text-xs">
+                    Review or fix any items/quantities below before tapping Draft order.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearAudioPreview}
+                className="font-label text-xs font-semibold text-light-tertiary hover:underline shrink-0"
+              >
+                Dismiss
+              </button>
             </div>
+            {audioPreviewUrl && (
+              <audio
+                controls
+                src={audioPreviewUrl}
+                className="w-full h-9"
+                aria-label="Recorded or uploaded voice note playback"
+              />
+            )}
           </div>
         )}
 
@@ -272,9 +426,24 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
 
         {/* Customer Picker */}
         <label className="flex flex-col gap-1">
-          <span className="font-label text-[13px] font-semibold text-light-on-surface">
-            Customer
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-label text-[13px] font-semibold text-light-on-surface">
+              Customer
+            </span>
+            {selectedCustomer ? (
+              <span className="font-label text-[11px] font-semibold px-2 py-0.5 rounded bg-light-surface-container text-light-on-surface-variant">
+                Reminders: {langDisplayName(selectedCustomer.preferredLanguage)}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddCustomerOpen(true)}
+                className="font-label text-xs font-semibold text-light-primary hover:underline"
+              >
+                + Add customer
+              </button>
+            )}
+          </div>
           <select
             value={selectedCustomerId}
             onChange={(e) => {
@@ -286,6 +455,11 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
             }}
             className="min-h-12 w-full px-3 py-2 rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-base focus:border-light-primary focus:ring-2 focus:ring-light-primary outline-none"
           >
+            {customers.length === 0 && (
+              <option value="" disabled>
+                No customers yet — add your first customer
+              </option>
+            )}
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({formatINR(c.balanceDue)} due)
@@ -309,7 +483,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
                 type="button"
                 onClick={() => {
                   setMessageText(DEFAULT_SAMPLE_WHATSAPP);
-                  setVoiceTranscriptReady(false);
+                  clearAudioPreview();
                   setScreenState('filled');
                 }}
                 className="font-label text-xs font-semibold text-light-primary hover:underline"
@@ -320,7 +494,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
                 type="button"
                 onClick={() => {
                   setMessageText('same as last time, plus 2 kg atta');
-                  setVoiceTranscriptReady(false);
+                  clearAudioPreview();
                   setScreenState('filled');
                 }}
                 className="font-label text-xs font-semibold text-light-tertiary hover:underline"
@@ -383,7 +557,7 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
                 {loadingLabel}
               </h2>
               <p className="font-body text-sm text-light-on-surface-variant">
-                Checking Geniffy memory and Maa Tara Stores rate card for{' '}
+                Checking Geniffy memory and {activeShop.shopName} price list for{' '}
                 {selectedCustomer?.name || 'customer'}.
               </p>
             </div>
@@ -417,12 +591,14 @@ export function NewMessageView({ preselectedCustomerId, onNavigate }: NewMessage
             >
               {isRecording ? 'stop_circle' : 'mic'}
             </span>
-            <span>{isRecording ? 'Stop recording' : 'Speak order'}</span>
+            <span>
+              {isRecording ? `Stop (${formatDuration(recordingSeconds)})` : 'Speak order'}
+            </span>
           </button>
 
           <button
             type="button"
-            disabled={screenState === 'loading'}
+            disabled={screenState === 'loading' || isRecording}
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex items-center justify-center gap-2 min-h-12 px-3 py-2 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-[15px] font-semibold hover:bg-light-surface-container-low transition-colors disabled:opacity-50"
           >

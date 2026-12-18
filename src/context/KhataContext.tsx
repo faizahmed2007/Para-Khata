@@ -29,13 +29,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
-  buildDemoCustomers,
   formatShortDateLabel,
   getTodayIso,
   SHOP_LOCALITY,
   SHOP_NAME,
 } from '../data/seedData';
-import { apiFetch } from '../lib/api';
+import { apiFetch, type ApiError } from '../lib/api';
 import {
   auth,
   db,
@@ -48,8 +47,11 @@ import {
   Delivery,
   DraftOrderState,
   MemoryContextResponse,
+  OrderUnit,
+  PriceListItem,
   ReminderLang,
   ShopInfo,
+  ShopType,
   TimelineEntry,
 } from '../types/khata';
 
@@ -68,24 +70,45 @@ function getShopSubPath(uid: string, shopKey: string, sub: string): string {
   return `${getShopBaseSegments(uid, shopKey).join('/')}/${sub}`;
 }
 
+export interface ResetErrorState {
+  message: string;
+  requestId?: string;
+}
+
+export interface RegisterShopInput {
+  shopName: string;
+  ownerName: string;
+  locality: string;
+  phone: string;
+  shopType: ShopType;
+  preferredLanguage: ReminderLang;
+}
+
 interface KhataContextValue {
   user: User | null;
   authReady: boolean;
-  profileSeeded: boolean;
   cloudLoading: boolean;
+  needsOnboarding: boolean;
+  onboardingStep: 'shop' | 'price-list';
+  finishOnboarding: () => void;
+  resetSuccessMessage: string | null;
+  clearResetSuccessMessage: () => void;
   authError: string | null;
   syncError: string | null;
   clearSyncError: () => void;
+  resetError: ResetErrorState | null;
+  clearResetError: () => void;
+  resettingShop: boolean;
   shops: ShopInfo[];
   activeShop: ShopInfo;
   activeShopKey: string;
-  switchShop: (shopKey: string) => void;
-  registerShop: (input: {
-    shopName: string;
-    locality: string;
-    ownerName: string;
-    phone: string;
-  }) => Promise<ShopInfo>;
+  priceList: PriceListItem[];
+  switchShop: (shopKey: string) => Promise<void>;
+  registerFreshShop: (input: RegisterShopInput) => Promise<ShopInfo>;
+  loadDemoShop: () => Promise<ShopInfo>;
+  addPriceListItem: (input: { name: string; unit: OrderUnit; rate: number }) => Promise<PriceListItem>;
+  removePriceListItem: (itemId: string) => Promise<void>;
+  resetAndStartFresh: (confirmShopName: string) => Promise<void>;
   customers: Customer[];
   deliveries: Delivery[];
   timelines: Record<string, TimelineEntry[]>;
@@ -94,7 +117,6 @@ interface KhataContextValue {
   setDraftOrder: (draft: DraftOrderState | null) => void;
   signInWithGoogle: () => Promise<void>;
   signOutGoogle: () => Promise<void>;
-  resetDemoData: () => Promise<void>;
   loadCustomerDetails: (customerId: string) => Promise<void>;
   loadAllTimelinesForReport: () => Promise<Record<string, TimelineEntry[]>>;
   fetchCustomerMemory: (customerId: string) => Promise<MemoryContextResponse>;
@@ -132,20 +154,43 @@ interface KhataContextValue {
 
 const KhataContext = createContext<KhataContextValue | null>(null);
 
+const EMPTY_PLACEHOLDER_SHOP: ShopInfo = {
+  shopKey: '',
+  ownerId: '',
+  shopName: 'Para Khata',
+  locality: '',
+  ownerName: '',
+  phone: '',
+  shopType: 'Kirana',
+  preferredLanguage: 'en',
+  isDemo: false,
+};
+
 export function KhataProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [profileSeeded, setProfileSeeded] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
-
+  const [profileChecked, setProfileChecked] = useState(false);
+  const [legacySeeded, setLegacySeeded] = useState(false);
   const [defaultShopProfile, setDefaultShopProfile] = useState<{
     shopName: string;
     locality: string;
-  }>({ shopName: SHOP_NAME, locality: SHOP_LOCALITY });
+    activeShopId: string;
+  }>({ shopName: SHOP_NAME, locality: SHOP_LOCALITY, activeShopId: '' });
+
+  const [onboardingStep, setOnboardingStep] = useState<'shop' | 'price-list'>('shop');
+  const [pendingOnboardingCompletion, setPendingOnboardingCompletion] = useState(false);
+  const [forceOnboardingAfterReset, setForceOnboardingAfterReset] = useState(false);
+  const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(null);
+  const [resettingShop, setResettingShop] = useState(false);
+  const [resetError, setResetError] = useState<ResetErrorState | null>(null);
+
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
   const [registeredShops, setRegisteredShops] = useState<ShopInfo[]>([]);
-  const [activeShopKey, setActiveShopKey] = useState<string>('default');
+  const [activeShopKey, setActiveShopKey] = useState<string>('');
+  const [priceList, setPriceList] = useState<PriceListItem[]>([]);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
@@ -154,6 +199,8 @@ export function KhataProvider({ children }: { children: ReactNode }) {
   const [draftOrder, setDraftOrder] = useState<DraftOrderState | null>(null);
 
   const clearSyncError = useCallback(() => setSyncError(null), []);
+  const clearResetError = useCallback(() => setResetError(null), []);
+  const clearResetSuccessMessage = useCallback(() => setResetSuccessMessage(null), []);
 
   useEffect(() => {
     testConnection();
@@ -161,26 +208,27 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
-        setProfileSeeded(false);
+        setProfileChecked(false);
+        setLegacySeeded(false);
         setRegisteredShops([]);
-        setActiveShopKey('default');
+        setActiveShopKey('');
+        setPriceList([]);
         setCustomers([]);
         setDeliveries([]);
         setTimelines({});
         setMemoryContexts({});
         setDraftOrder(null);
-      } else {
-        try {
-          const savedKey = localStorage.getItem(`para_khata_active_shop_${nextUser.uid}`);
-          if (savedKey) setActiveShopKey(savedKey);
-        } catch {
-          // ignore localStorage read failure
-        }
+        setPendingOnboardingCompletion(false);
+        setForceOnboardingAfterReset(false);
+        setOnboardingStep('shop');
+        setResetSuccessMessage(null);
+        setResetError(null);
       }
     });
     return unsub;
   }, []);
 
+  // Load owner profile & listen to registered shops (never auto-seeding demo data!)
   useEffect(() => {
     if (!authReady || !user) return;
     let active = true;
@@ -191,39 +239,60 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       try {
         const snap = await getDoc(doc(db, 'users', uid));
         if (!active) return;
-        if (snap.exists() && snap.data()?.seeded === true) {
-          const data = snap.data() as { shopName?: string; locality?: string };
+        if (snap.exists()) {
+          const data = snap.data() as {
+            shopName?: string;
+            locality?: string;
+            activeShopId?: string;
+            seeded?: boolean;
+          };
+          const activeId = typeof data.activeShopId === 'string' ? data.activeShopId : '';
           setDefaultShopProfile({
             shopName: data.shopName || SHOP_NAME,
             locality: data.locality || SHOP_LOCALITY,
+            activeShopId: activeId,
           });
-          setProfileSeeded(true);
+          setLegacySeeded(Boolean(data.seeded) && activeId === 'default');
+          if (activeId) {
+            setActiveShopKey(activeId);
+          }
         } else {
-          setProfileSeeded(false);
+          setDefaultShopProfile({
+            shopName: SHOP_NAME,
+            locality: SHOP_LOCALITY,
+            activeShopId: '',
+          });
+          setLegacySeeded(false);
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       } finally {
-        if (active) setCloudLoading(false);
+        if (active) {
+          setProfileChecked(true);
+          setCloudLoading(false);
+        }
       }
     }
 
     checkProfile();
-    return () => {
-      active = false;
-    };
-  }, [authReady, user]);
 
-  // Listen to user's additional registered shops
-  useEffect(() => {
-    if (!authReady || !user || !profileSeeded) return;
-    const uid = user.uid;
     const shopsPath = `users/${uid}/shops`;
     const unsubShops = onSnapshot(
       query(collection(db, shopsPath), where('ownerId', '==', uid), limit(25)),
       (snapshot) => {
         const next: ShopInfo[] = snapshot.docs.map((d) => {
           const data = d.data() as Partial<ShopInfo>;
+          const shopTypeRaw = data.shopType;
+          const shopType: ShopType =
+            shopTypeRaw === 'Wholesaler' ||
+            shopTypeRaw === 'Home kitchen' ||
+            shopTypeRaw === 'Other'
+              ? shopTypeRaw
+              : 'Kirana';
+          const preferredLanguage: ReminderLang =
+            data.preferredLanguage === 'bn' || data.preferredLanguage === 'hi'
+              ? data.preferredLanguage
+              : 'en';
           return {
             shopKey: data.shopKey || d.id,
             ownerId: data.ownerId || uid,
@@ -231,6 +300,9 @@ export function KhataProvider({ children }: { children: ReactNode }) {
             locality: data.locality || '',
             ownerName: data.ownerName || '',
             phone: data.phone || '',
+            shopType,
+            preferredLanguage,
+            isDemo: Boolean(data.isDemo),
           };
         });
         next.sort((a, b) => a.shopName.localeCompare(b.shopName));
@@ -240,37 +312,70 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(err, OperationType.LIST, shopsPath);
       },
     );
-    return () => unsubShops();
-  }, [authReady, user, profileSeeded]);
+
+    return () => {
+      active = false;
+      unsubShops();
+    };
+  }, [authReady, user]);
 
   const shops = useMemo<ShopInfo[]>(() => {
-    const uid = user?.uid || '';
-    const defaultShop: ShopInfo = {
-      shopKey: 'default',
-      ownerId: uid,
-      shopName: defaultShopProfile.shopName || SHOP_NAME,
-      locality: defaultShopProfile.locality || SHOP_LOCALITY,
-      ownerName: user?.displayName || '',
-      phone: '',
-      isDefault: true,
-    };
-    return [defaultShop, ...registeredShops];
-  }, [user, defaultShopProfile, registeredShops]);
+    if (legacySeeded && registeredShops.length === 0) {
+      const uid = user?.uid || '';
+      return [
+        {
+          shopKey: 'default',
+          ownerId: uid,
+          shopName: defaultShopProfile.shopName || SHOP_NAME,
+          locality: defaultShopProfile.locality || SHOP_LOCALITY,
+          ownerName: user?.displayName || '',
+          phone: '',
+          shopType: 'Kirana',
+          preferredLanguage: 'bn',
+          isDemo: true,
+          isDefault: true,
+        },
+      ];
+    }
+    return registeredShops;
+  }, [legacySeeded, registeredShops, user, defaultShopProfile]);
 
-  // Ensure activeShopKey falls back to 'default' if selected shop isn't in list yet
   const effectiveShopKey = useMemo(() => {
-    if (activeShopKey === 'default') return 'default';
-    return registeredShops.some((s) => s.shopKey === activeShopKey) ? activeShopKey : 'default';
-  }, [activeShopKey, registeredShops]);
+    if (activeShopKey && shops.some((s) => s.shopKey === activeShopKey)) {
+      return activeShopKey;
+    }
+    if (
+      defaultShopProfile.activeShopId &&
+      shops.some((s) => s.shopKey === defaultShopProfile.activeShopId)
+    ) {
+      return defaultShopProfile.activeShopId;
+    }
+    if (shops.length > 0 && !forceOnboardingAfterReset) {
+      return shops[0].shopKey;
+    }
+    return '';
+  }, [activeShopKey, defaultShopProfile.activeShopId, shops, forceOnboardingAfterReset]);
 
   const activeShop = useMemo(
-    () => shops.find((s) => s.shopKey === effectiveShopKey) || shops[0],
+    () => shops.find((s) => s.shopKey === effectiveShopKey) || EMPTY_PLACEHOLDER_SHOP,
     [shops, effectiveShopKey],
   );
 
-  // Listen to active shop's customers and deliveries
+  const needsOnboarding = useMemo(() => {
+    if (!user || !profileChecked) return false;
+    if (pendingOnboardingCompletion) return true;
+    if (forceOnboardingAfterReset) return true;
+    return shops.length === 0 || !effectiveShopKey;
+  }, [user, profileChecked, pendingOnboardingCompletion, forceOnboardingAfterReset, shops.length, effectiveShopKey]);
+
+  // Listen to active shop's customers, deliveries, and priceList
   useEffect(() => {
-    if (!authReady || !user || !profileSeeded) return;
+    if (!authReady || !user || !profileChecked || !effectiveShopKey) {
+      setCustomers([]);
+      setDeliveries([]);
+      setPriceList([]);
+      return;
+    }
     const uid = user.uid;
 
     const customersPath = getShopSubPath(uid, effectiveShopKey, 'customers');
@@ -320,112 +425,205 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       },
     );
 
+    let unsubPriceList: (() => void) | null = null;
+    if (effectiveShopKey !== 'default') {
+      const priceListPath = getShopSubPath(uid, effectiveShopKey, 'priceList');
+      unsubPriceList = onSnapshot(
+        query(collection(db, priceListPath), where('ownerId', '==', uid), limit(100)),
+        (snapshot) => {
+          const next: PriceListItem[] = snapshot.docs.map((d) => {
+            const data = d.data() as Partial<PriceListItem>;
+            return {
+              id: d.id,
+              name: data.name || 'Item',
+              unit: (data.unit as OrderUnit) || 'kg',
+              rate: Number(data.rate) || 0,
+            };
+          });
+          next.sort((a, b) => a.name.localeCompare(b.name));
+          setPriceList(next);
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, priceListPath);
+        },
+      );
+    } else {
+      setPriceList([]);
+    }
+
     return () => {
       unsubCustomers();
       unsubDeliveries();
+      unsubPriceList?.();
     };
-  }, [authReady, user, profileSeeded, effectiveShopKey]);
+  }, [authReady, user, profileChecked, effectiveShopKey]);
 
   const switchShop = useCallback(
-    (shopKey: string) => {
+    async (shopKey: string) => {
+      if (!user) return;
+      setForceOnboardingAfterReset(false);
       setActiveShopKey(shopKey);
       setTimelines({});
       setMemoryContexts({});
       setDraftOrder(null);
-      if (user) {
-        try {
-          localStorage.setItem(`para_khata_active_shop_${user.uid}`, shopKey);
-        } catch {
-          // ignore localStorage write error
-        }
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          activeShopId: shopKey,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.warn('Could not persist activeShopId switch:', err);
       }
     },
     [user],
   );
 
-  const registerShop = useCallback(
-    async (input: {
-      shopName: string;
-      locality: string;
-      ownerName: string;
-      phone: string;
-    }): Promise<ShopInfo> => {
+  const registerFreshShop = useCallback(
+    async (input: RegisterShopInput): Promise<ShopInfo> => {
       if (!user) throw new Error('Please sign in with Google first.');
-      const uid = user.uid;
-      const cleanName = input.shopName.trim().slice(0, 80);
-      if (!cleanName) throw new Error('Shop name is required.');
-      const cleanLocality = input.locality.trim().slice(0, 80);
-      const cleanOwner = input.ownerName.trim().slice(0, 80);
-      const cleanPhone = input.phone.trim().slice(0, 24);
-      const shopKey = makeId('shop').replace(/-/g, '_');
-
-      setCloudLoading(true);
       setSyncError(null);
-      try {
-        const batch = writeBatch(db);
-        const profileRef = doc(db, 'users', uid);
-        const profileSnap = await getDoc(profileRef);
-        if (!profileSnap.exists()) {
-          batch.set(profileRef, {
-            ownerId: uid,
-            shopName: SHOP_NAME,
-            locality: SHOP_LOCALITY,
-            seeded: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (profileSnap.data()?.seeded !== true) {
-          batch.update(profileRef, {
-            shopName: profileSnap.data()?.shopName || SHOP_NAME,
-            locality: profileSnap.data()?.locality || SHOP_LOCALITY,
-            seeded: true,
-            updatedAt: serverTimestamp(),
-          });
-        }
+      setResetError(null);
+      const data = await apiFetch<{ shop: ShopInfo }>('/api/shop/register', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
 
-        const shopRef = doc(db, 'users', uid, 'shops', shopKey);
-        batch.set(shopRef, {
-          ownerId: uid,
-          shopKey,
-          shopName: cleanName,
-          locality: cleanLocality,
-          ownerName: cleanOwner,
-          phone: cleanPhone,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+      const created = data.shop;
+      setRegisteredShops((prev) => {
+        const withoutDup = prev.filter((s) => s.shopKey !== created.shopKey);
+        return [...withoutDup, created];
+      });
+      setLegacySeeded(false);
+      setDefaultShopProfile((prev) => ({
+        ...prev,
+        activeShopId: created.shopKey,
+      }));
+      setActiveShopKey(created.shopKey);
+      setPriceList([]);
+      setCustomers([]);
+      setDeliveries([]);
+      setTimelines({});
+      setMemoryContexts({});
+      setDraftOrder(null);
+      setForceOnboardingAfterReset(false);
+      setPendingOnboardingCompletion(true);
+      setOnboardingStep('price-list');
+      return created;
+    },
+    [user],
+  );
+
+  const finishOnboarding = useCallback(() => {
+    setPendingOnboardingCompletion(false);
+    setForceOnboardingAfterReset(false);
+    setOnboardingStep('shop');
+    setResetSuccessMessage(null);
+  }, []);
+
+  const loadDemoShop = useCallback(async (): Promise<ShopInfo> => {
+    if (!user) throw new Error('Please sign in with Google first.');
+    setCloudLoading(true);
+    setSyncError(null);
+    setResetError(null);
+    try {
+      const data = await apiFetch<{ shop: ShopInfo }>('/api/shop/load-demo', {
+        method: 'POST',
+        body: JSON.stringify({ ownerName: user.displayName || '' }),
+      });
+      const created = data.shop;
+      setRegisteredShops((prev) => {
+        const withoutDup = prev.filter((s) => s.shopKey !== created.shopKey);
+        return [...withoutDup, created];
+      });
+      setLegacySeeded(false);
+      setDefaultShopProfile((prev) => ({
+        ...prev,
+        activeShopId: created.shopKey,
+      }));
+      setActiveShopKey(created.shopKey);
+      setTimelines({});
+      setMemoryContexts({});
+      setDraftOrder(null);
+      setPendingOnboardingCompletion(false);
+      setForceOnboardingAfterReset(false);
+      setOnboardingStep('shop');
+      setResetSuccessMessage(null);
+      return created;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load demo shop.';
+      setSyncError(msg);
+      throw err;
+    } finally {
+      setCloudLoading(false);
+    }
+  }, [user]);
+
+  const addPriceListItem = useCallback(
+    async (input: { name: string; unit: OrderUnit; rate: number }): Promise<PriceListItem> => {
+      const data = await apiFetch<{ item: PriceListItem }>('/api/shop/price-list', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      setPriceList((prev) => {
+        const filtered = prev.filter((p) => p.id !== data.item.id);
+        return [...filtered, data.item].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      return data.item;
+    },
+    [],
+  );
+
+  const removePriceListItem = useCallback(async (itemId: string) => {
+    await apiFetch(`/api/shop/price-list/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+    });
+    setPriceList((prev) => prev.filter((p) => p.id !== itemId));
+  }, []);
+
+  const resetAndStartFresh = useCallback(
+    async (confirmShopName: string) => {
+      if (!user) return;
+      const deletedShopName = activeShop.shopName || 'your shop';
+      const deletedShopKey = effectiveShopKey;
+
+      setResettingShop(true);
+      setResetError(null);
+      setSyncError(null);
+
+      try {
+        await apiFetch<{ reset: boolean; requestId?: string }>('/api/shop/reset', {
+          method: 'POST',
+          body: JSON.stringify({ confirmShopName }),
         });
 
-        await batch.commit();
-
-        const created: ShopInfo = {
-          shopKey,
-          ownerId: uid,
-          shopName: cleanName,
-          locality: cleanLocality,
-          ownerName: cleanOwner,
-          phone: cleanPhone,
-        };
-
-        setRegisteredShops((prev) => [...prev, created]);
-        setProfileSeeded(true);
-        setActiveShopKey(shopKey);
+        setRegisteredShops((prev) => prev.filter((s) => s.shopKey !== deletedShopKey));
+        setLegacySeeded(false);
+        setDefaultShopProfile((prev) => ({ ...prev, activeShopId: '' }));
+        setActiveShopKey('');
+        setCustomers([]);
+        setDeliveries([]);
+        setPriceList([]);
         setTimelines({});
         setMemoryContexts({});
         setDraftOrder(null);
-        try {
-          localStorage.setItem(`para_khata_active_shop_${uid}`, shopKey);
-        } catch {
-          // ignore storage error
-        }
-        return created;
+        setPendingOnboardingCompletion(false);
+        setOnboardingStep('shop');
+        setForceOnboardingAfterReset(true);
+        setResetSuccessMessage(
+          `All data for "${deletedShopName}" was deleted cleanly. Register a fresh shop below.`,
+        );
       } catch (err) {
-        setSyncError(err instanceof Error ? err.message : 'Failed to register shop.');
-        handleFirestoreError(err, OperationType.CREATE, `users/${uid}/shops/${shopKey}`);
+        const apiErr = err as ApiError;
+        setResetError({
+          message: apiErr?.message || 'Reset failed before deleting ledger records.',
+          requestId: apiErr?.requestId,
+        });
+        throw err;
       } finally {
-        setCloudLoading(false);
+        setResettingShop(false);
       }
     },
-    [user],
+    [user, activeShop.shopName, effectiveShopKey],
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -442,124 +640,6 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     await signOut(auth);
   }, []);
-
-  const resetDemoData = useCallback(async () => {
-    if (!user) return;
-    const uid = user.uid;
-    setCloudLoading(true);
-    setSyncError(null);
-
-    try {
-      const defaultCustomersPath = getShopSubPath(uid, 'default', 'customers');
-      const defaultDeliveriesPath = getShopSubPath(uid, 'default', 'deliveries');
-
-      const [existingCustSnap, existingDelSnap] = await Promise.all([
-        getDocs(query(collection(db, defaultCustomersPath), where('ownerId', '==', uid), limit(50))),
-        getDocs(query(collection(db, defaultDeliveriesPath), where('ownerId', '==', uid), limit(50))),
-      ]);
-
-      const idsToForget = new Set<string>([
-        'rina_das',
-        'sourav_sen',
-        ...existingCustSnap.docs.map((d) => d.id),
-      ]);
-      for (const cid of idsToForget) {
-        try {
-          await apiFetch('/api/memory/forget', {
-            method: 'POST',
-            body: JSON.stringify({ customerId: cid }),
-          });
-        } catch (err) {
-          console.warn(`Geniffy forget skipped for ${cid}:`, err);
-        }
-      }
-
-      const deleteBatch = writeBatch(db);
-      let hasDeletes = false;
-
-      for (const delDoc of existingDelSnap.docs) {
-        deleteBatch.delete(delDoc.ref);
-        hasDeletes = true;
-      }
-
-      for (const custDoc of existingCustSnap.docs) {
-        const tSnap = await getDocs(
-          query(
-            collection(db, `${defaultCustomersPath}/${custDoc.id}/timeline`),
-            where('ownerId', '==', uid),
-            where('customerId', '==', custDoc.id),
-            limit(50),
-          ),
-        );
-        tSnap.docs.forEach((docSnap) => {
-          deleteBatch.delete(docSnap.ref);
-          hasDeletes = true;
-        });
-        deleteBatch.delete(custDoc.ref);
-        hasDeletes = true;
-      }
-
-      if (hasDeletes) {
-        await deleteBatch.commit();
-      }
-
-      const seedBatch = writeBatch(db);
-      const profileRef = doc(db, 'users', uid);
-      const profileSnap = await getDoc(profileRef);
-      if (profileSnap.exists()) {
-        seedBatch.update(profileRef, {
-          shopName: SHOP_NAME,
-          locality: SHOP_LOCALITY,
-          seeded: true,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        seedBatch.set(profileRef, {
-          ownerId: uid,
-          shopName: SHOP_NAME,
-          locality: SHOP_LOCALITY,
-          seeded: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      const demoCustomers = buildDemoCustomers(uid);
-      for (const c of demoCustomers) {
-        seedBatch.set(doc(db, defaultCustomersPath, c.id), {
-          ownerId: uid,
-          name: c.name,
-          phone: c.phone,
-          lane: c.lane,
-          balanceDue: 0,
-          statusText: 'Settled',
-          promisedDate: '',
-          preferredLanguage: c.preferredLanguage,
-          deliveryPreference: c.deliveryPreference,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      await seedBatch.commit();
-      setDefaultShopProfile({ shopName: SHOP_NAME, locality: SHOP_LOCALITY });
-      setActiveShopKey('default');
-      try {
-        localStorage.setItem(`para_khata_active_shop_${uid}`, 'default');
-      } catch {
-        // ignore storage error
-      }
-      setTimelines({});
-      setMemoryContexts({});
-      setDraftOrder(null);
-      setProfileSeeded(true);
-    } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Failed to reset demo data.');
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-    } finally {
-      setCloudLoading(false);
-    }
-  }, [user]);
 
   const fetchTimelineForCustomer = useCallback(
     async (uid: string, shopKey: string, customerId: string): Promise<TimelineEntry[]> => {
@@ -594,7 +674,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const loadCustomerDetails = useCallback(
     async (customerId: string) => {
-      if (!profileSeeded || !user) return;
+      if (!effectiveShopKey || !user) return;
       const uid = user.uid;
       const timelinePath = getShopSubPath(uid, effectiveShopKey, `customers/${customerId}/timeline`);
       try {
@@ -604,11 +684,11 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(err, OperationType.LIST, timelinePath);
       }
     },
-    [profileSeeded, user, effectiveShopKey, fetchTimelineForCustomer],
+    [effectiveShopKey, user, fetchTimelineForCustomer],
   );
 
   const loadAllTimelinesForReport = useCallback(async (): Promise<Record<string, TimelineEntry[]>> => {
-    if (!profileSeeded || !user) return {};
+    if (!effectiveShopKey || !user) return {};
     const uid = user.uid;
     const result: Record<string, TimelineEntry[]> = {};
     const targetCustomers = customers.slice(0, 50);
@@ -626,7 +706,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
     setTimelines((prev) => ({ ...prev, ...result }));
     return result;
-  }, [profileSeeded, user, customers, effectiveShopKey, fetchTimelineForCustomer]);
+  }, [effectiveShopKey, user, customers, fetchTimelineForCustomer]);
 
   const fetchCustomerMemory = useCallback(
     async (customerId: string): Promise<MemoryContextResponse> => {
@@ -641,7 +721,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const markDelivered = useCallback(
     async (deliveryId: string) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const target = deliveries.find((d) => d.id === deliveryId);
       if (!target || target.status === 'delivered') return;
 
@@ -668,7 +748,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
         slotLabel: string;
       },
     ) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const uid = user.uid;
       const delivery = deliveries.find((d) => d.id === deliveryId);
       if (!delivery || delivery.status !== 'pending') return;
@@ -748,7 +828,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const recordPayment = useCallback(
     async (customerId: string, amount: number, methodLabel = 'UPI') => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const uid = user.uid;
       const cleanAmt = Math.max(0, Math.round(amount));
       if (cleanAmt <= 0) return;
@@ -808,7 +888,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const addPromise = useCallback(
     async (customerId: string, description: string, promisedDateIso: string) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const uid = user.uid;
       const customer = customers.find((c) => c.id === customerId);
       if (!customer) return;
@@ -864,18 +944,31 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const updatePreferredLanguage = useCallback(
     async (customerId: string, lang: ReminderLang) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
+      const customer = customers.find((c) => c.id === customerId);
       const path = `${getShopSubPath(user.uid, effectiveShopKey, 'customers')}/${customerId}`;
       try {
         await updateDoc(doc(db, path), {
           preferredLanguage: lang,
           updatedAt: serverTimestamp(),
         });
+        if (customer) {
+          apiFetch('/api/preferences/memory', {
+            method: 'POST',
+            body: JSON.stringify({
+              customerId,
+              customerName: customer.name,
+              preferredLanguage: lang,
+            }),
+          }).catch(() => {
+            // Non-blocking: Firestore preferredLanguage is already persisted
+          });
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, path);
       }
     },
-    [user, effectiveShopKey],
+    [user, effectiveShopKey, customers],
   );
 
   const addCustomer = useCallback(
@@ -886,7 +979,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       deliveryPreference: string;
       preferredLanguage: ReminderLang;
     }): Promise<Customer> => {
-      if (!user) throw new Error('Please sign in first.');
+      if (!user || !effectiveShopKey) throw new Error('Please set up a shop first.');
       const uid = user.uid;
       const rawId = makeId('cust');
       const id = effectiveShopKey === 'default' ? rawId : `${effectiveShopKey}_${rawId}`.slice(0, 120);
@@ -929,7 +1022,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const forgetCustomer = useCallback(
     async (customerId: string) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const uid = user.uid;
 
       await apiFetch('/api/memory/forget', {
@@ -989,7 +1082,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
       draft: DraftOrderState,
       options: { addToBalance: boolean; paidNow: number },
     ) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const uid = user.uid;
       const customer = customers.find((c) => c.id === draft.customerId);
       if (!customer) return;
@@ -1114,7 +1207,7 @@ export function KhataProvider({ children }: { children: ReactNode }) {
 
   const logReminderSent = useCallback(
     async (customerId: string, lang: ReminderLang) => {
-      if (!user) return;
+      if (!user || !effectiveShopKey) return;
       const customer = customers.find((c) => c.id === customerId);
       if (!customer) return;
       const today = getTodayIso();
@@ -1145,16 +1238,28 @@ export function KhataProvider({ children }: { children: ReactNode }) {
   const value: KhataContextValue = {
     user,
     authReady,
-    profileSeeded,
     cloudLoading,
+    needsOnboarding,
+    onboardingStep,
+    finishOnboarding,
+    resetSuccessMessage,
+    clearResetSuccessMessage,
     authError,
     syncError,
     clearSyncError,
+    resetError,
+    clearResetError,
+    resettingShop,
     shops,
     activeShop,
     activeShopKey: effectiveShopKey,
+    priceList,
     switchShop,
-    registerShop,
+    registerFreshShop,
+    loadDemoShop,
+    addPriceListItem,
+    removePriceListItem,
+    resetAndStartFresh,
     customers,
     deliveries,
     timelines,
@@ -1163,7 +1268,6 @@ export function KhataProvider({ children }: { children: ReactNode }) {
     setDraftOrder,
     signInWithGoogle,
     signOutGoogle,
-    resetDemoData,
     loadCustomerDetails,
     loadAllTimelinesForReport,
     fetchCustomerMemory,
